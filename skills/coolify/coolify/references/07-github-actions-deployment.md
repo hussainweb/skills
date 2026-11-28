@@ -55,7 +55,7 @@ Details that cause trouble on the SSH path — and the mechanism behind the 4.4.
 
 - **Log in as the user Coolify connects as.** This has always been the requirement, not a 4.3.19 change. Credentials land in `~/.docker/config.json` for *that* user — `/root/.docker/config.json` when Coolify SSHs as root, `/home/ubuntu/.docker/config.json` when it connects as `ubuntu`. Check the user with `select name, ip, "user" from servers;` on `coolify-db`.
 
-  **The helper resolves `$HOME` over the server's SSH session and mounts `$HOME/.docker/config.json`; when that file does not exist it starts the helper with no config mount at all and every pull is anonymous.** No warning is logged. This is long-standing behaviour, unchanged since at least 4.1.2 — see `01-architecture-and-versions.md` §3.
+  **The helper resolves `$HOME` over the server's SSH session and mounts `$HOME/.docker/config.json`; when that file does not exist it starts the helper with no config mount at all and every pull is anonymous.** No warning is logged. This is long-standing behaviour, unchanged from at least 4.1.2 to 4.7.6 — see `01-architecture-and-versions.md` §3. **From 4.7.7** a non-root server with no config for the SSH user falls back to root's `/root/.docker/config.json`, so a `sudo docker login` works for deploys too. A login for the SSH user remains the one to write: it is what the Registries tab manages, and it is read first.
 
   **What 4.3.19 changed is *when* the pull happens** — it moved ahead of stopping the old containers. That is what turns a pre-existing anonymous-pull condition into a visible, deploy-aborting failure: a server that appeared to deploy fine for weeks fails on the first deploy after the upgrade with `Error error from registry: unauthorized` on one private image and `Interrupted` on the rest, with nothing hinting at the upgrade. The silver lining of the new ordering is that the old containers are never touched, so the site stays up on the previous images.
 
@@ -407,6 +407,8 @@ echo "timed out waiting for deployment"; exit 1
 ```
 
 Verify the response shape against your version's `/api/v1/deployments/{uuid}` before relying on the field names — this is exactly the kind of detail that moves between releases.
+
+Up to 4.7.9, a trigger for a commit that was already queued returned a `deployment_uuid` that never existed, so the poll above fails at once on a `404` ([#12686](https://github.com/coollabsio/coolify/issues/12686)). 4.7.10 returns the uuid of the deployment already queued or running. On older versions, treat a `404` on the first poll as "already deploying", not as a failure.
 
 ## 8. Secrets summary
 

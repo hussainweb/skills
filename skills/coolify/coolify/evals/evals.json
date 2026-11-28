@@ -167,5 +167,18 @@
       "recommends_upgrade_or_adding_preview_variable",
       "cautions_against_production_secrets_in_previews"
     ]
+  },
+  {
+    "id": 14,
+    "prompt": "Coolify auto-updated last night and now our Uptime Kuma (a Docker Compose application, not the one-click service) is showing the first-run setup screen as if all its data is gone. The compose file has `volumes: - ${DATA_DIR:-./data}:/app/data` and we set DATA_DIR=/srv/kuma in Coolify. Did we lose everything?",
+    "expected_output": "The agent should establish the Coolify version and recognise 4.7.7: up to 4.7.6 Coolify ignored a variable in a short-syntax volume's host path and made a named volume, and 4.7.7 resolved it to /srv/kuma, mounting an empty host folder. The data is most likely still in the old named volume (find it with `docker volume ls` filtered by the resource UUID). Recommend upgrading to 4.7.8+, which mounts the existing volume again while its Persistent Storage entry exists; to move to /srv/kuma, copy the data from the volume first and then use 'Use the variable path' on the storage entry. It should not tell the user to delete the volume or restore from backup before checking.",
+    "files": [],
+    "assertions": [
+      "establishes_coolify_version",
+      "identifies_4_7_7_variable_host_path_change",
+      "states_data_likely_still_in_named_volume",
+      "recommends_upgrade_to_4_7_8_or_later",
+      "explains_copy_then_use_variable_path_to_switch"
+    ]
   }
 ]

@@ -9,7 +9,7 @@ Coolify **does not simply run your `docker-compose.yml`.** It parses it, rewrite
 1. Clones the repository into a helper container (`ghcr.io/coollabsio/coolify-helper`) on the application server.
 2. **Appends `ARG` declarations to your Dockerfile** — one per environment variable it knows about, injected into *every* build stage. A 22-line `ARG` block landing in both stages of a two-stage Dockerfile is normal.
 3. **Re-serialises your compose file.** This **drops all comments** and normalises quoting.
-4. Merges in: `container_name`, its own `labels` (`coolify.*` plus generated `traefik.*` / `caddy_*`), `networks` (one external network named after the resource UUID), `env_file: .env`, and its own environment variables.
+4. Merges in: `container_name`, its own `labels` (`coolify.*` plus generated `traefik.*` / `caddy_*`), `networks` (one external network named after the resource UUID), `env_file: .env`, and its own environment variables. From 4.7.7 your own `env_file` entries are kept, ahead of Coolify's `.env`, so Coolify's values win; a relative path is read from the compose file's directory, and a file not in the repository is skipped with a warning. Up to 4.7.6 they were dropped at deploy.
 5. Renames volumes to `<resource-uuid>_<your-volume-name>`.
 6. Runs the build and start commands, which default to `docker compose build` and `docker compose up -d` and are editable in the UI.
 
@@ -140,7 +140,7 @@ Coolify generates values for variables matching `SERVICE_<TYPE>_<IDENTIFIER>`, w
 | --- | --- |
 | `SERVICE_FQDN_<ID>` | FQDN derived from the generated URL |
 | `SERVICE_URL_<ID>` | Full URL based on the instance wildcard domain |
-| `SERVICE_NAME_<ID>` | Service name identifier — useful when preview deployments vary the name |
+| `SERVICE_NAME_<ID>` | Service name identifier — previews on a shared network rename services `<name>-pr-<id>` (all previews before 4.7.7), so use it as the hostname |
 | `SERVICE_PASSWORD_<ID>` | Random 32-character string, no symbols — Laravel's `Str::password` default. The upstream docs' "16" is wrong; verified 32 from 4.0.0 through 4.5.0 |
 | `SERVICE_PASSWORD_64_<ID>` | Random 64-character string, no symbols |
 | `SERVICE_PASSWORDWITHSYMBOLS_<ID>` | As above, with symbols (`_64` variant too) |
@@ -177,6 +177,7 @@ environment:
 
 - Named volumes are renamed to `<resource-uuid>_<name>`. Do not hard-code the prefixed name anywhere.
 - The base directory inside a container is `/app` by Coolify convention; mount below it (`/app/storage`, `/app/web/sites/default/files`).
+- **A variable in a short-syntax volume's host path** (`${DATA}/config:/config`) is resolved from 4.7.7: the variable's value, else its `${VAR:-default}`, else the parse fails naming the variable. Up to 4.7.6 the variable was ignored and the entry became a **named volume**. So a resource deployed before the upgrade keeps its data in that named volume: 4.7.8+ keeps mounting it while its Persistent Storage entry exists and logs a warning; to move to the host path, copy the data across, then **Use the variable path** on the entry (or delete it). **Do not run 4.7.7**, which mounted the empty host path instead. A variable in the *container* path is still rejected.
 - Bind mounts reference host paths directly. They **were** added through the UI's storage settings; **4.3.22 removed host-path configuration from the UI and the API**, and an API request carrying `host_path` is now rejected. Existing bind mounts still deploy — the column and its deploy-time use are intact — but they can no longer be created or edited that way; since 4.4.0 the UI pre-fills new mounts as named volumes and shows old bind-mount paths read-only. Bind mounts declared in your own compose file are unaffected.
 - Coolify compose extensions on a volume entry:
   - `is_directory: true` — create an empty directory rather than a file.
@@ -253,8 +254,8 @@ It used to be mandatory in this shape: without it a redeploy that found a local 
 
 | What runs | Where | Whose `~/.docker/config.json` |
 | --- | --- | --- |
-| Deploy pre-pull, and the deploy's `docker compose up` by default | **Inside the helper** | The **SSH user's**, bind-mounted to `/root/.docker/config.json` in the helper |
-| The deploy's `docker compose up` when **Preserve repository during deployment** is on, or **raw compose deployment** without a custom start command | **On the host** | **root's** — sudo-wrapped whenever the server is non-root. With `pull_policy: always` the deploy itself fails, right after a successful pre-pull (observed on 4.3.23; still unprefixed at 4.6.0) |
+| Deploy pre-pull, and the deploy's `docker compose up` by default | **Inside the helper** | The **SSH user's**, bind-mounted to `/root/.docker/config.json` in the helper. From 4.7.7, root's when the SSH user has none on a non-root server |
+| The deploy's `docker compose up` when **Preserve repository during deployment** is on, or **raw compose deployment** without a custom start command | **On the host** | **root's** — sudo-wrapped whenever the server is non-root. With `pull_policy: always` the deploy itself fails, right after a successful pre-pull (observed on 4.3.23; still unprefixed at 4.7.10) |
 | Application restart, start-after-stop, auto-start after reboot | **On the host** | **root's** — the command is sudo-wrapped whenever the server is non-root |
 | One-click service start and deploy | **On the host** | root's up to 4.5.0; the **SSH user's** from 4.5.1 |
 | Build-server deploys | **On the host**, and Coolify passes `up --pull always` explicitly | root's up to 4.5.0, regardless of what the compose file says; the **SSH user's** from 4.5.1 |

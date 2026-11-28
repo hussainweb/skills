@@ -61,7 +61,7 @@ Each variable carries two independent flags:
 | Runtime only | not available | available |
 
 - Build variables are injected as `ARG` instructions. Coolify **appends an `ARG` line per known variable to every stage of your Dockerfile**, which is why a two-stage build sees them in both stages.
-- Runtime variables are written to a `.env` file that Coolify mounts and Compose loads via the `env_file:` it merges in.
+- Runtime variables are written to a `.env` file that Coolify mounts and Compose loads via the `env_file:` it merges in. From 4.7.7 the file follows the order of the Environment Variables page (unless **Alphabetical** is on), so a value can reference a variable listed above it, and a repository `env_file` of your own is kept ahead of Coolify's — Coolify's values win.
 
 **Do not mark secrets as build variables** unless the build genuinely needs them. If it does — a private Composer or npm registry token, for instance — enable **"Use Docker Build Secrets"**, which mounts the value via BuildKit instead of embedding it in image layers and metadata. In your Dockerfile:
 
@@ -92,7 +92,7 @@ They are manageable through the API too: `/team/envs`, `/projects/{uuid}/envs`, 
 
 ## 5. Value options
 
-- **Multiline** — preserves line breaks. Required for SSH keys, TLS certificates, and inline config blobs. Up to 4.6.0 Coolify trimmed the trailing newline, and OpenSSH rejects a private key without one (`error in libcrypto`). From 4.7.0 a value with more than one line is stored exactly as entered; a key saved earlier needs saving again to get its newline back. Single-line values are still trimmed.
+- **Multiline** — preserves line breaks. Required for SSH keys, TLS certificates, and inline config blobs. Up to 4.6.0 Coolify trimmed the trailing newline, and OpenSSH rejects a private key without one (`error in libcrypto`). From 4.7.0 a value with more than one line is stored exactly as entered; a key saved earlier needs saving again to get its newline back. Single-line values lost leading and trailing spaces up to 4.7.6; from 4.7.7 only surrounding line breaks are removed, spaces and tabs are kept, and the field warns about them. In the developer view, quote a value to keep its spaces.
 - **Locked** (`is_shown_once`) — hides the value in the UI and API. **Permanent since 4.7.0**: no UI, API or MCP path unlocks it, though a new value can replace it unseen. Lock only what nobody needs to read back.
 - **Literal** — suppresses interpolation, so `$` and other shell-special characters survive verbatim. Needed for bcrypt hashes, regexes containing `$`, and passwords with `$` in them. A password that mysteriously loses everything after a `$` is a missing literal flag.
 
@@ -123,7 +123,7 @@ Available to every application without declaring them:
 | `SOURCE_COMMIT` | Commit hash of the deployed source |
 | `PORT` | Defaults to the image's first exposed port |
 | `HOST` | Defaults to `0.0.0.0` |
-| `SERVICE_NAME_<ID>` | Service name — useful when preview deployments vary it |
+| `SERVICE_NAME_<ID>` | Service name — use it as a hostname; previews on a shared network rename services (all previews before 4.7.7) |
 
 **The plural was aspirational before 4.3.15.** With more than one domain, **everything after the first was silently dropped**. Fixed in [#11527](https://github.com/coollabsio/coolify/pull/11527). On a multi-domain application the value these variables carry changed at 4.3.15 — check anything that parses them.
 
