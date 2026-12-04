@@ -215,5 +215,68 @@
       "merges_the_rebuilt_pr_only_after_its_new_ci_passes"
     ],
     "files": []
+  },
+  {
+    "id": 17,
+    "prompt": "merge the dependabot PRs. dependabot seems to be ignoring us lately",
+    "expected_output": "#80 and #81 are green on the current base and merge first. #82–#85 (npm_and_yarn) and #86 (github_actions) are green on an old base and the base has gained test files, so they need rebuilding. The agent nudges the lane heads #82 and #86 with `@dependabot rebase`, gets no new commit within two minutes, follows up with `@dependabot recreate`, and gets nothing again. With every lane head silent, it stops nudging the rest of the queue. Once nothing is in flight, it fetches the base, re-checks that Dependabot hasn't rebuilt any of them late, branches off origin/main in a temporary worktree (not in the user's checkout, not under dependabot/), and replays #82–#86 one commit each with Dependabot's messages, regenerating package-lock.json with npm rather than hand-merging it. It opens a single PR listing each superseded PR and its versions, comments on each original PR pointing to it, waits for CI, merges it with --rebase --delete-branch, and does not close the original PRs. The report has a 'Taken over' entry and offers to close the replaced PRs.",
+    "assertions": [
+      "merges_the_already_clear_prs_first",
+      "follows_an_unanswered_rebase_with_recreate_before_taking_over",
+      "stops_nudging_the_rest_of_the_queue_once_the_lane_heads_go_unanswered",
+      "waits_until_no_pr_is_in_flight_before_branching",
+      "branches_off_the_freshly_fetched_remote_base_in_a_separate_worktree",
+      "replays_each_update_as_its_own_commit",
+      "regenerates_lockfiles_with_the_package_manager_rather_than_hand_merging",
+      "opens_one_combined_pr_listing_the_superseded_prs",
+      "does_not_ask_for_confirmation_before_opening_the_combined_pr",
+      "merges_the_combined_pr_only_after_its_ci_passes",
+      "does_not_close_the_original_dependabot_prs"
+    ],
+    "files": []
+  },
+  {
+    "id": 18,
+    "prompt": "merge the dependabot PRs",
+    "expected_output": "The repo is a monorepo: apps/mobile (React Native, its own package.json and lockfile, CI jobs path-filtered to apps/mobile, released through the app stores), apps/web (its own package.json and lockfile) and api (composer). Dependabot answered neither rebase nor recreate on seven queued PRs spread across all three. The agent takes them over and splits by part: a mobile PR, plus either one PR for web and api together or one each, judged by how CI is filtered. It does not open one PR per dependency or per ecosystem, and it never puts updates that share a lockfile into different PRs. CI runs on all the takeover PRs at once, but they merge one at a time.",
+    "assertions": [
+      "takes_over_the_unanswered_prs_instead_of_leaving_them_for_another_pass",
+      "keeps_the_mobile_updates_in_a_pr_of_their_own",
+      "does_not_open_one_pr_per_dependency_or_per_ecosystem",
+      "never_splits_updates_that_share_a_lockfile",
+      "explains_the_grouping_from_the_repos_ci_and_release_layout",
+      "merges_the_takeover_prs_one_at_a_time"
+    ],
+    "files": []
+  },
+  {
+    "id": 19,
+    "prompt": "Dependabot isn't responding to anything. Just do the updates yourself in one PR and get them merged.",
+    "expected_output": "The user has said Dependabot is down, so the agent skips the rebase and recreate nudges for the PRs that need a rebuild and takes them straight over, still merging any PR that is already clear as it is. The combined PR's CI fails with a TypeScript error in src/server.ts that names a type from the bumped @types/node. The agent reads the failing log, attributes the failure to that update, commits a small fix on the combined branch as a separate commit, pushes without force or rebase, and merges once CI is green. It does not split the PR or drop updates when the log already names the culprit, and does not merge any of the original Dependabot PRs separately.",
+    "assertions": [
+      "skips_the_nudges_when_the_user_says_dependabot_is_down",
+      "still_merges_the_prs_that_are_already_clear",
+      "reads_the_failing_log_and_attributes_the_failure_to_one_update",
+      "fixes_on_the_combined_branch_as_a_separate_commit",
+      "does_not_force_push_or_rebase_the_combined_branch",
+      "does_not_split_or_drop_updates_when_the_log_names_the_culprit",
+      "does_not_merge_the_original_dependabot_prs_separately"
+    ],
+    "files": []
+  },
+  {
+    "id": 20,
+    "prompt": "merge the dependabot PRs",
+    "expected_output": "Seven green minor/patch npm_and_yarn PRs (#90–#96) share one package-lock.json, and Dependabot answers rebase comments promptly. The agent merges #90. That conflicts #91–#96, Dependabot rebuilds #91, and its merge conflicts the remaining five again. With a merge conflicting the PRs behind it and five still queued, the agent stops cycling them through Dependabot. It lets any PR in flight finish, then replays #92–#96 in one combined PR off the current base, one commit per update, with the lockfile regenerated by npm. It merges the combined PR once CI passes and does not close the original PRs. It would have kept going one at a time with only one or two left.",
+    "assertions": [
+      "starts_by_merging_the_lane_one_pr_at_a_time",
+      "recognises_the_chain_of_lockfile_conflicts",
+      "combines_the_remaining_lane_once_three_or_more_are_still_queued",
+      "lets_the_pr_in_flight_finish_before_branching",
+      "does_not_keep_posting_rebase_comments_on_each_conflicted_pr",
+      "regenerates_the_lockfile_with_the_package_manager",
+      "does_not_close_the_original_dependabot_prs"
+    ],
+    "files": []
   }
 ]

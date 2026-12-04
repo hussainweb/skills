@@ -1,17 +1,20 @@
 ---
 name: merge-dependabot-prs
-description: Merge open Dependabot pull requests in a GitHub repository using the `gh` CLI, filtered by semver bump type and CI status. Use this skill whenever the user asks to merge, clear, batch, or clean up Dependabot PRs — "merge all dependabot PRs", "clear the dependabot backlog", "merge the dependency bumps", "land the safe dependabot updates" — or invokes it as a slash command, including when they ask to include majors, merge despite failing checks, or squash instead of rebase. Not for reviewing or merging human-authored PRs, and not for writing dependabot.yml — that is dependabot-config.
+description: Merge open Dependabot pull requests in a GitHub repository using the `gh` CLI, filtered by semver bump type and CI status, and replay the updates Dependabot won't rebuild in a combined PR. Use this skill whenever the user asks to merge, clear, batch, or clean up Dependabot PRs — "merge all dependabot PRs", "clear the dependabot backlog", "land the safe dependabot updates" — says Dependabot isn't responding to rebase or recreate or its PRs keep conflicting with each other, or asks to combine the Dependabot updates into one PR; also as a slash command, including requests to include majors, merge despite failing checks, or squash. Not for reviewing or merging human-authored PRs, and not for writing dependabot.yml — that is dependabot-config.
 allowed-tools: Bash, Read
 metadata:
   authors: "Hussain Abbas"
-  version: "1.6.2"
+  version: "1.7.0"
 ---
 
 # Merge Dependabot PRs
 
 Batch-merge Dependabot's open pull requests through the `gh` CLI. A conservative default
 filter lets routine dependency noise land without a human reading every diff, and leaves
-anything that could break the build for a person to look at.
+anything that could break the build for a person to look at. When Dependabot stops
+answering, or a long run of PRs keeps conflicting over one lockfile, the agent replays
+those updates itself in one combined PR. Dependabot still finds the updates; the batch
+lands on one CI run rather than one per update.
 
 Run only when the user asks. Never merge PRs because you noticed some while doing something
 else: merging is outward-facing and awkward to unwind.
@@ -31,6 +34,7 @@ Apply these unless the user says otherwise in the same request:
 | Branch cleanup | `--delete-branch` | Dependabot branches are disposable. |
 | Repository | The working directory's | `--repo OWNER/REPO` when the user names another. |
 | Ordering | Clear PRs first, then rebuild-and-merge one at a time per ecosystem | Each merge moves the base; rebuilding ahead of it wastes CI. |
+| Dependabot not answering, or a long lane conflicting over one lockfile | Replay those updates in one combined PR, split by app only where that costs no CI | One CI run instead of one per update; the same versions face the same gate. |
 
 Common overrides:
 
@@ -42,9 +46,14 @@ Common overrides:
 - "just the GitHub Actions ones" / "only npm" → filter by ecosystem (dependency names and
   Dependabot's labels show it).
 - "merge #42 and #47" → that explicit list, default gates still applied unless told not to.
-- "just merge, don't analyse the majors" → skip step 6; list held-back majors by number and
+- "just merge, don't analyse the majors" → skip step 7; list held-back majors by number and
   version only.
-- "and fix the failing ones" → that is the yes for step 8 on every red PR; skip the question.
+- "and fix the failing ones" → that is the yes for step 9 on every red PR; skip the question.
+- "leave it to Dependabot" / "don't open PRs of your own" → skip step 5; report stuck PRs
+  for another pass.
+- "put it all in one PR" / "keep the mobile updates separate" → that grouping in step 5.
+- "Dependabot is broken, just do the updates yourself" → skip the nudges for PRs that need a
+  rebuild and send them straight to step 5.
 
 When an override loosens a safety gate (merging majors, merging with red or pending checks,
 `--admin` past branch protection), say plainly what will be merged and get a yes first.
@@ -73,7 +82,7 @@ repos have more than one.
 #### The local checkout
 
 Work out how the checkout relates to `BASE` before the remote moves. It decides what the
-plan has to warn about and what step 5 can safely do. Skip this and step 5 when the working
+plan has to warn about and what step 6 can safely do. Skip this and step 6 when the working
 directory isn't a checkout of the target repository; say so in the report.
 
 ```bash
@@ -98,7 +107,7 @@ to push; don't push unasked. If the user says merge anyway, go ahead.
 
 Then note which of these the checkout is in:
 
-- **On `BASE`.** Step 5 fast-forwards it. If there are uncommitted changes, note them in the
+- **On `BASE`.** Step 6 fast-forwards it. If there are uncommitted changes, note them in the
   plan: if they touch a file the batch changes, the fast-forward will refuse.
 - **On another branch, or detached HEAD.** A plain `git pull` here pulls the wrong branch,
   and `git pull origin $BASE` would merge the base into the user's branch. Say in the plan
@@ -106,7 +115,7 @@ Then note which of these the checkout is in:
   manifest or lockfile the batch also bumps, mention the conflict waiting for their next
   rebase. Not a reason to stop.
 - **No local `BASE`.** Nothing local to update beyond the fetch.
-- **`BASE` checked out in another worktree.** It can't be updated from here; step 5 names
+- **`BASE` checked out in another worktree.** It can't be updated from here; step 6 names
   the path.
 
 ### 2. Inventory and classify
@@ -122,9 +131,10 @@ python3 <skill-dir>/scripts/dependabot_prs.py --repo OWNER/REPO
 python3 <skill-dir>/scripts/dependabot_prs.py --json     # machine-readable
 ```
 
-Each row gives the ecosystem (from Dependabot's branch name or labels), the bump (`patch`/`minor`/`major`/`unknown`), the checks
-(`pass`/`failing`/`pending`/`none`), GitHub's merge state, and whether the PR clears the
-default policy, with the reason when it doesn't.
+Each row gives the ecosystem (from Dependabot's branch name or labels), the bump
+(`patch`/`minor`/`major`/`unknown`), the checks (`pass`/`failing`/`pending`/`none`),
+GitHub's merge state, and whether the PR clears the default policy, with the reason when it
+doesn't.
 
 Four results need judgement:
 
@@ -201,12 +211,12 @@ PR number and check each result before the next:
 gh pr merge <number> --rebase --delete-branch
 ```
 
-**Then work the rebuild queue in lanes, one lane per ecosystem.** The queue is the PRs
-step 2 sent there, plus any PR an earlier merge left conflicted or with restarted checks,
-or behind for one of step 2's reasons. Group it by the script's ecosystem column. Within a lane, keep one PR in flight at
-a time. Across lanes, run in parallel: an npm bump and a Composer bump touch different
-manifests and lockfiles, so merging one doesn't conflict with the other, and GitHub
-Actions bumps only touch workflow files. Some cases change the lanes:
+**Then work the rebuild queue in lanes, one lane per ecosystem.** The queue is the PRs step
+2 sent there, plus any PR an earlier merge left conflicted or with restarted checks, or
+behind for one of step 2's reasons. Group it by the script's ecosystem column. Within a
+lane, keep one PR in flight at a time. Across lanes, run in parallel: an npm bump and a
+Composer bump touch different manifests and lockfiles, so merging one doesn't conflict with
+the other, and GitHub Actions bumps only touch workflow files. Some cases change the lanes:
 
 - **One ecosystem, several manifests** (a monorepo with separate `package.json` and
   lockfile per app): PRs whose changed files don't overlap can be separate lanes. When
@@ -244,8 +254,9 @@ For the PR at the head of each lane:
 
    With several lanes in flight, CI runs concurrently on GitHub, so watching their PRs in
    turn costs little. Nudge every lane's head first, then watch.
-4. Green: merge it and move that lane on to its next PR. Red, or stuck: leave it, note why,
-   and move that lane on. Merges still go one at a time, whichever lane they come from.
+4. Green: merge it and move that lane on to its next PR. Red: leave it, note why, and move
+   that lane on. Unanswered by both `rebase` and `recreate`: set it aside for step 5 and
+   move the lane on. Merges still go one at a time, whichever lane they come from.
 
 Within a lane, order by readiness, not PR number. Whenever one PR goes green, merge it,
 even if it was queued behind another that Dependabot hasn't answered: a stuck PR at the
@@ -254,6 +265,14 @@ usually share its lockfile, so the merge conflicts them, and Dependabot rebuilds
 conflicted PR by itself, more dependably than it answers a comment. Look at each fresh
 after the merge (point 1); one that Git merged cleanly is only behind, and merges as it is
 unless one of step 2's reasons holds.
+
+One at a time is the default, but it has a cost: every merge conflicts the rest of the lane,
+and each PR then waits on a Dependabot rebuild and a CI run of its own. When a lane gets
+into that cycle, with a merge conflicting the PRs behind it and three or more still queued,
+stop feeding it to Dependabot. Let the PR in flight finish, then send the rest of the lane
+to step 5 as one combined PR. With only one or two left, keep going one at a time; a
+combined PR saves nothing there. Dependabot has still done its job: it found the updates,
+and its PRs say exactly which versions to apply.
 
 Collect failures rather than stopping the batch:
 
@@ -294,18 +313,64 @@ gh pr comment <n> --body "@dependabot rebase"     # or recreate
 
 No confirmation is needed for either comment. If Dependabot answers a `rebase` by saying the
 branch was edited, or nothing happens within two minutes, recheck the authors: all bots
-means follow up with `recreate`, otherwise ask. If a recreate also goes unanswered, leave
-the PR for another pass and move on.
+means follow up with `recreate`, otherwise ask. If a recreate also goes unanswered,
+Dependabot won't rebuild that PR this run: set it aside for step 5.
+
+Silence is rarely about one PR. An outage or a stalled update job mutes Dependabot for the
+whole repository, so once two PRs in a row, or every lane head nudged together, go
+unanswered by `recreate`, stop nudging. Send the rest of the rebuild queue to step 5 too,
+instead of spending four minutes on each. A reply that reports an error with the update
+itself ("Dependabot can't resolve your dependency files") is an answer, not silence: the
+same update will most likely fail for you too. Report that PR with Dependabot's message.
 
 Never rebase a Dependabot branch by hand: that is exactly the "someone else pushed" state
 that stops Dependabot's own rebases. Never close a Dependabot PR unless asked: closing tells
 Dependabot to stop offering that update.
 
-### 5. Bring the local checkout up to date
+### 5. Take over what Dependabot won't rebuild
 
-Once the batch is done (not after each merge), the local `BASE` is behind by everything that
-merged. Left that way, the user's next commit starts from a base without the bumps, and step
-6 would read pre-merge code. Act on the state step 1 found, after `git fetch origin`:
+Two things send PRs here: Dependabot answered neither `rebase` nor `recreate`, or a lane
+kept conflicting over its lockfile with three or more PRs still queued (step 4). Either way,
+do the updates yourself: replay them on a fresh branch off the current base and open one PR
+for all of them. Each update would otherwise take a rebuild and a CI run of its own,
+assuming Dependabot answers at all. A combined PR clears them all on one run, with the
+versions Dependabot already proposed. The user's request to merge the Dependabot PRs covers
+it, so don't stop to confirm, but say in your progress output that you are taking over and
+which PRs.
+
+**Start once nothing is in flight.** No lane is waiting on Dependabot or CI and no merge is
+left, so the base stops moving under the new branch. A lane sent here for conflicts needn't
+wait for the other lanes: they touch other manifests and lockfiles, so start once its own
+PR in flight has finished. Fetch the base and look at the
+set-aside PRs once more: one that Dependabot rebuilt late goes back through step 4 instead.
+
+**What goes in:** PRs that cleared the filters and were waiting only on a rebuild, whether
+Dependabot went silent on them or the lane's conflicts kept them coming back. Majors go
+in only when the user included them. Leave out red PRs (step 9), PRs with no CI or an
+`unknown` bump, PRs awaiting a workflow approval, and branches with a person's commits.
+
+**How many PRs:** one, by default; that is the CI saving. Split along the codebase's own
+seams when that costs no extra CI and keeps a failure contained: a mobile app, a web
+frontend and a backend with manifests of their own, especially when CI is path-filtered so
+each PR runs only its part's jobs, or when a part ships on its own schedule, as app-store
+releases do. Never split updates that share a lockfile, and don't split per ecosystem or per
+dependency by reflex: that brings back the per-update cost this step exists to avoid.
+
+Follow [references/taking-over-updates.md](references/taking-over-updates.md) to build the
+branch (one commit per update, each lockfile regenerated by its package manager), open the
+PR and see it through CI. When CI fails, the log nearly always names the update that broke
+it: fix it with a commit on the branch and carry on. Take an update back out, or split the
+PR, only when the log can't tell you which one broke.
+
+The replaced Dependabot PRs stay open, each with a comment pointing at the combined PR.
+Dependabot closes them itself once the updates are on the base; don't close them unasked.
+
+### 6. Bring the local checkout up to date
+
+Once the batch is done, takeover PRs included (not after each merge), the local `BASE` is
+behind by everything that merged. Left that way, the user's next commit starts from a base
+without the bumps, and step 7 would read pre-merge code. Act on the state step 1 found,
+after `git fetch origin`:
 
 - **On `BASE`:** `git pull --ff-only`
 - **On another branch, or detached:** `git fetch origin "$BASE:$BASE"`. This fast-forwards
@@ -317,7 +382,7 @@ merged. Left that way, the user's next commit starts from a base without the bum
 Fast-forward only. If it refuses (local commits on `BASE`, or uncommitted changes in the way),
 stop and report. Don't stash, rebase, merge or reset past it: that is the user's work.
 
-### 6. Assess the held-back majors
+### 7. Assess the held-back majors
 
 Do this after the merges, so nothing delays the bumps cleared to land. For each major, and
 each grouped PR whose worst member is a major, judge the risk for this project and give a
@@ -327,16 +392,20 @@ and how to write it up. When the plan is empty, deliver the plan and the assessm
 reply; the read-out is the only useful thing that run produces. Skip only when the user
 asked.
 
-### 7. Report the outcome
+### 8. Report the outcome
 
 Same grouped-bullet form as the plan:
 
 - **Merged:** PR numbers, dependency and version range.
 - **Rebuilt and merged:** which PRs went through the queue, and whether you posted `rebase`
   or `recreate` on them.
+- **Taken over:** the combined PR (or PRs), why (Dependabot silent, or a lane conflicting
+  over its lockfile), whether it merged, the Dependabot PRs it replaced, any fix commits on
+  it, and any update taken back out, with the error. Say the replaced PRs close on
+  Dependabot's next run, and offer to close them now.
 - **Needs another pass:** queue PRs that didn't make it, each with why: red after the
-  rebuild, Dependabot never responded, or it waits on the user because a recreate would
-  discard a person's commits.
+  rebuild, Dependabot answered with an error, taken back out of the combined PR, or it
+  waits on the user because a recreate would discard a person's commits.
 - **Awaiting approval:** PRs with paused workflow runs, the triggering commit, and what is
   needed.
 - **Held back:** the majors with their assessments, security-labelled ones first and marked.
@@ -351,7 +420,7 @@ Call out held-back or skipped security updates (Dependabot labels them `security
 skipped security fix on a major is the one leftover that wants attention rather than a
 re-run tomorrow.
 
-### 8. Offer to fix the failing PRs
+### 9. Offer to fix the failing PRs
 
 If any PR was left open because its checks are red (skipped at the start, or red after a
 rebuild), end the report by asking whether to attempt fixes. Name each PR with a line on
