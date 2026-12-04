@@ -1,0 +1,11 @@
+{
+  "beads-sync": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "if [ -d .beads ] && command -v bd >/dev/null 2>&1; then bd dolt pull --quiet || true; fi",
+        "timeout": 10
+      }
+    ]
+  }
+}

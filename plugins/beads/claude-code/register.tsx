@@ -61,6 +61,10 @@ const primeTokens = async ($: EngineInterface): Promise<number | undefined> => {
   return ran?.exitCode === 0 && ran.stdout.length > 0 ? estimateTokens(ran.stdout) : undefined
 }
 
+const pullBeads = async ($: EngineInterface): Promise<void> => {
+  await run($, ['bd', 'dolt', 'pull', '--quiet'], { timeoutMs: 10_000 })
+}
+
 // bd takes a few tenths of a second per call, so this is never waited on.
 const refreshBeads = async ($: EngineInterface) => {
   const [inProgress, ready, deferred, memories, prime] = await Promise.all([
@@ -114,7 +118,7 @@ const stack = (above: RenderElement, row: RenderElement): RenderElement[] => {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const result = await next(e)
-    void refreshBeads($)
+    void pullBeads($).then(() => refreshBeads($))
 
     return result
   })
