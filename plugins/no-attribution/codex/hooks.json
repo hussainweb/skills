@@ -1,0 +1,17 @@
+{
+  "description": "no-attribution for Codex: denies a commit, gh/glab call or GitHub/GitLab MCP write that carries AI attribution. It never rewrites anything.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^Bash$|^mcp__.*(github|gitlab)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node --no-warnings \"${PLUGIN_ROOT}/codex/pre-tool-use.ts\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
