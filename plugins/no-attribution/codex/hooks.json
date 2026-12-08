@@ -7,7 +7,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node --no-warnings \"${PLUGIN_ROOT}/codex/pre-tool-use.ts\"",
+            "command": "node --no-warnings \"${PLUGIN_ROOT}/core/hook.ts\" --agent codex",
             "timeout": 10
           }
         ]
