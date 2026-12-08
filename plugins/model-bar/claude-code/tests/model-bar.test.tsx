@@ -20,8 +20,9 @@ const bandProps = (bodyColumns: number) => ({
 const engine = (on: On, model: string, beneath?: string | string[]) => {
   const switched: string[] = []
   const reads = { usage: 0, usagePanel: 0 }
+  const current = { model }
 
-  on('session.model', () => ({ value: model }))
+  on('session.model', () => ({ value: current.model }))
   on('session.usage', () => {
     reads.usage += 1
 
@@ -39,6 +40,7 @@ const engine = (on: On, model: string, beneath?: string | string[]) => {
   })
   on('command.run', { command: 'model' }, (_$, e) => {
     switched.push(e.args)
+    current.model = `claude-${e.args}-5-5`
 
     return {}
   })
@@ -73,11 +75,11 @@ const engine = (on: On, model: string, beneath?: string | string[]) => {
     )
   })
 
-  return { switched, reads }
+  return { switched, reads, current }
 }
 
 // A main-loop turn whose input was 90% served from the cache.
-const completeTurn = ($: Engine) =>
+const completeTurn = ($: Engine, ttl?: '5m' | '1h') =>
   $.turn.complete({
     answer: '',
     durationMs: 1_000,
@@ -89,7 +91,13 @@ const completeTurn = ($: Engine) =>
       input_tokens: 1_000,
       output_tokens: 500,
       cache_read_input_tokens: 9_000,
-      cache_creation_input_tokens: 0,
+      cache_creation_input_tokens: ttl === undefined ? 0 : 2_000,
+      ...(ttl === undefined
+        ? {}
+        : {
+            ephemeral_5m_input_tokens: ttl === '5m' ? 2_000 : 0,
+            ephemeral_1h_input_tokens: ttl === '1h' ? 2_000 : 0,
+          }),
     },
   })
 
@@ -178,6 +186,41 @@ test('a new response pushes the expiry out', async ($, on) => {
 
   const ui = await mount($, 'terminal')
   expect(await text(ui, 'cache')).not.toBe('cache cold')
+  await ui.unmount()
+})
+
+test('a five-minute cache write goes cold after five minutes', async ($, on) => {
+  const clock = mock.clock(on, { now: 0 })
+  engine(on, 'claude-opus-5-5')
+  await completeTurn($, '5m')
+
+  await clock.advance(5 * 60_000 + 1_000)
+  const ui = await mount($, 'terminal')
+  expect(await text(ui, 'cache')).toBe('cache cold')
+  await ui.unmount()
+})
+
+test('a one-hour cache write stays warm past five minutes', async ($, on) => {
+  const clock = mock.clock(on, { now: 0 })
+  engine(on, 'claude-opus-5-5')
+  await completeTurn($, '5m')
+  await completeTurn($, '1h')
+
+  await clock.advance(30 * 60_000)
+  const ui = await mount($, 'terminal')
+  expect(await text(ui, 'cache')).not.toBe('cache cold')
+  await ui.unmount()
+})
+
+test('switching models turns the cache cold at once', async ($, on) => {
+  mock.clock(on, { now: 0 })
+  engine(on, 'claude-opus-5-5')
+  await completeTurn($)
+
+  await $.command.run({ command: 'model', args: 'sonnet' })
+  const ui = await mount($, 'terminal')
+  expect((await ui.find({ key: 'model', type: 'Select' }))?.props.value).toBe('sonnet')
+  expect(await text(ui, 'cache')).toBe('cache cold')
   await ui.unmount()
 })
 

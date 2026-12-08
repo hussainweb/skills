@@ -59,6 +59,15 @@ const clockTime = (ms: number): string => {
 const levelColor = (percent: number): string =>
   percent >= 80 ? 'red' : percent >= 50 ? 'yellow' : 'green'
 
+// The lifetime the turn's cache writes were given, the shorter when it wrote
+// both; undefined when it wrote nothing or the provider named no lifetime.
+const writtenTtl = (usage: TurnUsage): keyof typeof TTL_MS | undefined =>
+  (usage.ephemeral_5m_input_tokens ?? 0) > 0
+    ? '5m'
+    : (usage.ephemeral_1h_input_tokens ?? 0) > 0
+      ? '1h'
+      : undefined
+
 const hitPercent = (usage: TurnUsage): number | undefined => {
   const total =
     usage.input_tokens + usage.cache_read_input_tokens + usage.cache_creation_input_tokens
@@ -70,6 +79,7 @@ const hitPercent = (usage: TurnUsage): number | undefined => {
 // previous environment's timers too.
 let ttlMs: number = TTL_MS['1h']
 let expiry: Timer | undefined
+let lastModel: string | undefined
 
 // Writes only when something the band shows changed.
 const merge = ($: EngineInterface, patch: Partial<Bar>) =>
@@ -90,6 +100,15 @@ const merge = ($: EngineInterface, patch: Partial<Bar>) =>
 const refresh = async ($: EngineInterface) => {
   const model = await $.session.model()
   const usage = await $.session.usage()
+
+  // A new model starts with nothing cached. Noticed here rather than on the
+  // model switch event, which a managed plugin can pass by this one.
+  const isSwitch = lastModel !== undefined && model !== lastModel
+  lastModel = model
+  if (isSwitch) {
+    expiry?.cancel()
+    await merge($, { isCacheCold: true, cacheHitPercent: undefined })
+  }
 
   await merge($, {
     model,
@@ -252,6 +271,8 @@ export const register: Register = on => {
 
     if (e.agentId === undefined) {
       if (e.usage !== undefined) {
+        const ttl = writtenTtl(e.usage)
+        if (ttl !== undefined) ttlMs = TTL_MS[ttl]
         await merge($, { cacheHitPercent: hitPercent(e.usage) })
         await armExpiry($)
       }
@@ -269,17 +290,6 @@ export const register: Register = on => {
     return result
   })
 
-  // The switch says which cache lifetime applies, and the new model starts
-  // with nothing cached.
-  on('classic.PostModelSwitch', async ($, e, next) => {
-    const result = await next(e)
-    ttlMs = TTL_MS[e.cache_ttl]
-    expiry?.cancel()
-    await merge($, { isCacheCold: true, cacheHitPercent: undefined })
-    await refresh($)
-
-    return result
-  })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const state = await read($, bar)

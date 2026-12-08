@@ -1,6 +1,6 @@
 {
   "name": "model-bar",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Claude Code band above the prompt: a model picker, context fill, prompt cache state, rate limits and session cost",
   "author": {
     "name": "Hussain Abbas"
