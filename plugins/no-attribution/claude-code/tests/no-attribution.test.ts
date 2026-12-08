@@ -70,6 +70,9 @@ test('a trailer opening a quoted -m or --trailer argument does not run', async (
     expect(stopped(await $.tool.call({ tool: 'Bash', command }))).toBe(true)
   }
   expect(ran).toEqual([])
+
+  const result = await $.tool.call({ tool: 'Bash', command: commands[0] })
+  expect(JSON.stringify(result)).toContain('`Co-Authored-By: Claude <noreply@anthropic.com>`')
 })
 
 test('a human co-author in a quoted -m argument runs', async ($, on) => {

@@ -29,8 +29,12 @@ const FOOTER = new RegExp(
   'im',
 )
 
-// A matched line without the shell quoting that closes the command around it.
-const bare = (line: string): string => line.trim().replace(/["'\x60)]+$/, '')
+// A matched line without the shell quoting that opens or closes it.
+const bare = (line: string): string =>
+  line
+    .trim()
+    .replace(/^\$?["']/, '')
+    .replace(/["'\x60)]+$/, '')
 
 // The first attribution line in a text, or undefined when there is none.
 export const findAttribution = (text: string): string | undefined => {
