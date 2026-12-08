@@ -1,0 +1,34 @@
+{
+  "name": "hussainweb",
+  "description": "Hussain Abbas's agent plugins: beads, git, model-bar, no-attribution and system-walkthrough",
+  "owner": {
+    "name": "Hussain Abbas"
+  },
+  "plugins": [
+    {
+      "name": "beads",
+      "source": "./plugins/beads",
+      "description": "Beads issue tracking: skills to set up, orchestrate, hand off to and trim beads, and a Claude Code row showing the bead in progress, the ready count, deferred beads that are due, the memory count and the estimated size of `bd prime`"
+    },
+    {
+      "name": "git",
+      "source": "./plugins/git",
+      "description": "Git workflow: the conventional-commits skill, and a Claude Code row showing the branch, changes, operation in progress, diff size, commits on the default branch and the branch's PR"
+    },
+    {
+      "name": "model-bar",
+      "source": "./plugins/model-bar",
+      "description": "Claude Code band above the prompt: a model picker, context fill, prompt cache state, rate limits and session cost"
+    },
+    {
+      "name": "no-attribution",
+      "source": "./plugins/no-attribution",
+      "description": "Keep AI attribution out of commits and pull requests: no Co-Authored-By trailer or \"Generated with Claude Code\" footer is asked for, a commit, gh or glab call or GitHub/GitLab MCP write that carries one from any AI tool is stopped before it runs, and attribution left in a commit is reported"
+    },
+    {
+      "name": "system-walkthrough",
+      "source": "./plugins/system-walkthrough",
+      "description": "Scroll-driven, single-file HTML onboarding tours of a codebase: C4-shaped D2 scenes, a pinned diagram that reveals, zooms and animates as the story scrolls, every claim linked to the file and line that proves it; with agents that inventory a system from its code and verify a story against the code"
+    }
+  ]
+}
