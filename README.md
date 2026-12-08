@@ -99,7 +99,14 @@ Some skills ship inside a plugin instead, alongside behaviour that only an agent
 | [no-attribution](./plugins/no-attribution) | — | Keeps AI attribution out of commits and PRs. Claude Code: hooks `attribution.text` so no `Co-Authored-By` trailer or "Generated with Claude Code" footer is asked for; stops a `git commit`, `gh`/`glab` call or GitHub/GitLab MCP write that carries one from any AI tool (Claude, Codex, Copilot, Cursor, Gemini and others; message files given with `-F` or `--body-file` included), so the model retries without it; reports attribution left in a commit just made. Codex: the same check as a `PreToolUse` hook (Node 22.18 or newer), trusted once with `/hooks`. Neither ever rewrites a command, file or post |
 | [system-walkthrough](./plugins/system-walkthrough) | [system-walkthrough](./plugins/system-walkthrough/skills/system-walkthrough/SKILL.md) — build a scroll-driven, single-file HTML onboarding tour of a codebase: C4-shaped scenes in D2, a pinned diagram that reveals, zooms and animates as the story scrolls, every claim linked to the file and line that proves it. Agents: `system-inventory` (evidence-backed inventory of a repository) and `walkthrough-verify` (checks a story's claims against the code) | — |
 
-Load them in Claude Code by listing the plugin directories in `CLAUDE_CODE_PLUGIN_DIRS` (the `env` block of `~/.claude/settings.json`), or for one session with `claude --plugin-dir <dir>`. Install them in Antigravity with `agy plugin install <dir>`. Run a plugin's mod tests with `claude plugin test plugins/<name>`, and its Codex hook tests with `node --test plugins/<name>/codex/tests/*.ts`.
+Install one in Claude Code from this repository's marketplace:
+
+```bash
+claude plugin marketplace add hussainweb/skills
+claude plugin install no-attribution@hussainweb
+```
+
+`claude plugin marketplace update hussainweb` picks up new versions. To work on them, load the plugin directories instead by listing them in `CLAUDE_CODE_PLUGIN_DIRS` (the `env` block of `~/.claude/settings.json`), or for one session with `claude --plugin-dir <dir>`. Install them in Antigravity with `agy plugin install <dir>`. Run a plugin's mod tests with `claude plugin test plugins/<name>`, and its Codex hook tests with `node --test plugins/<name>/codex/tests/*.ts`.
 
 ## Skill Anatomy
 
