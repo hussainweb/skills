@@ -56,6 +56,30 @@ test('a commit with a Claude trailer in a heredoc does not run', async ($, on) =
   expect(ran).toEqual([])
 })
 
+test('a trailer opening a quoted -m or --trailer argument does not run', async ($, on) => {
+  const ran = engine(on)
+  const commands = [
+    'git commit --allow-empty -m "test: x" -m "Co-Authored-By: Claude <noreply@anthropic.com>"',
+    `git commit -m 'feat: x' -m '${TRAILER}'`,
+    'git commit -m "feat: x" -m "Co-Authored-By: Claude"',
+    'git commit -m "feat: x" --trailer "Co-authored-by: Claude <noreply@anthropic.com>"',
+    'git commit -m "feat: x" --trailer=Co-authored-by=Codex',
+  ]
+
+  for (const command of commands) {
+    expect(stopped(await $.tool.call({ tool: 'Bash', command }))).toBe(true)
+  }
+  expect(ran).toEqual([])
+})
+
+test('a human co-author in a quoted -m argument runs', async ($, on) => {
+  const ran = engine(on)
+  const command = 'git commit -m "fix: z" -m "Co-authored-by: Jane Doe <jane@example.com>"'
+
+  expect(stopped(await $.tool.call({ tool: 'Bash', command }))).toBe(false)
+  expect(ran).toEqual([command])
+})
+
 test('a PR whose body file carries the footer does not run', async ($, on) => {
   const ran = engine(on, { '/tmp/body.md': `## Summary\n\nStuff.\n\n${FOOTER}\n` })
 

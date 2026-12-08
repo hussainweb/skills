@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "no-attribution",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Keep AI attribution out of commits and pull requests: a commit, gh or glab call that carries a Co-Authored-By trailer or \"Generated with\" footer naming an AI tool is stopped before it runs",
   "author": {
     "name": "Hussain Abbas"
