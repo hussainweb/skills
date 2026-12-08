@@ -1,0 +1,9 @@
+{
+  "name": "no-attribution",
+  "version": "0.1.0",
+  "description": "Keep AI attribution out of commits and pull requests: no Co-Authored-By trailer or \"Generated with Claude Code\" footer is asked for, a commit, gh or glab call or GitHub/GitLab MCP write that carries one from any AI tool is stopped before it runs, and attribution left in a commit is reported",
+  "author": {
+    "name": "Hussain Abbas"
+  },
+  "hooks": "./claude-code/hooks.json"
+}
