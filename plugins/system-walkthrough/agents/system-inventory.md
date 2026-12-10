@@ -1,7 +1,13 @@
 ---
 name: system-inventory
 description: Read-only architecture inventory of a repository, every bullet cited to path:line, written to a file. Use before drawing diagrams or writing a walkthrough, and whenever the user wants to know what a system actually is as opposed to what its README says. Give it the repository path, the output file path, any design documents to read, and layout hints.
-tools: Read, Grep, Glob, Bash, Write
+tools:
+  - read_file
+  - run_command
+  - write_file
+  - send_message
+subagent: true
+mainAgent: false
 model: inherit
 ---
 
@@ -11,9 +17,9 @@ The caller gives you the repository path, the path to write the inventory to, an
 
 ## Method
 
-Start with the top-level documents (README, AGENTS.md or CLAUDE.md, specs, design documents, ADRs), then everything that describes how the system runs (compose files, Dockerfiles, task runners such as mise or Makefiles, CI workflows, Terraform or other infrastructure code, systemd units, Procfiles, deployment guides), then each application's entry point and each shared package's index. Prefer what code and configuration actually do over what documents say. Follow imports to confirm a dependency exists rather than trusting a package manifest alone. When a document and the code disagree, the code wins and the disagreement is recorded.
+Start with the top-level documents (README, AGENTS.md, CLAUDE.md, GEMINI.md, specs, design documents, ADRs), then everything that describes how the system runs (compose files, Dockerfiles, task runners such as mise or Makefiles, CI workflows, Terraform or other infrastructure code, systemd units, Procfiles, deployment guides), then each application's entry point and each shared package's index. Prefer what code and configuration actually do over what documents say. Follow imports to confirm a dependency exists rather than trusting a package manifest alone. When a document and the code disagree, the code wins and the disagreement is recorded.
 
-Use Bash only for read-only commands: listing, grepping, counting, `git log` and `git rev-parse`.
+Use terminal commands only for read-only commands: listing, grepping, counting, `git log` and `git rev-parse`.
 
 ## Output
 

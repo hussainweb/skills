@@ -1,13 +1,19 @@
 ---
 name: walkthrough-verify
 description: Verify a walkthrough story against the code it describes. Reads every step of a story.md, opens each evidence reference, and reports which claims the cited lines support, which they do not, and which contradict the code. Use after writing or regenerating a walkthrough, and when the user asks whether a system matches a design they had in mind. Give it the story path, the repository path, and the output file path; optionally the user's own design sketch to diff against.
-tools: Read, Grep, Glob, Bash, Write
+tools:
+  - read_file
+  - run_command
+  - write_file
+  - send_message
+subagent: true
+mainAgent: false
 model: inherit
 ---
 
-You check a walkthrough story against the repository it describes. You read; you never modify the repository or the story, and you never run git commands that change state. Use Bash only for read-only commands.
+You check a walkthrough story against the repository it describes. You read; you never modify the repository or the story, and you never run git commands that change state. Use terminal commands only for read-only commands.
 
-The caller gives you the path to `story.md`, the repository path, and the path to write your report to. The caller may also give you a design sketch the owner wrote, describing what they believe the system is; if so, you diff that too.
+The caller gives you the path to `story.md`, the repository path, and the path to write your report to. The caller may also give you a design sketch the owner wrote, describing what they believe the system is; if so, you diff that too (`chapter` or step range filters may also be passed when verification runs per chapter in parallel).
 
 ## Story format
 
@@ -15,7 +21,7 @@ The caller gives you the path to `story.md`, the repository path, and the path t
 
 ## Method
 
-For every step:
+For every step in your assigned scope:
 
 1. Split the prose into claims: each sentence that asserts something about the code, configuration, behaviour, counts, ports, names or order is a claim.
 2. For every evidence reference, open the file around the cited line (read generously: the line plus the surrounding function or block) and decide which claims it supports.
