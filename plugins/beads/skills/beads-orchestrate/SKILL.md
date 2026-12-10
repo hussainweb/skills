@@ -4,7 +4,7 @@ description: Run a multi-agent development session over a batch of beads (`bd`) 
 allowed-tools: Bash, Read, Grep, Glob, Agent, SendMessage, AskUserQuestion
 metadata:
   authors: "Hussain Abbas"
-  version: "1.6.0"
+  version: "1.6.1"
 ---
 
 # Beads orchestration
@@ -48,7 +48,10 @@ when you reach Phase 3 and Phase 4:
 - **Quota is shared, and it runs out.** Every agent draws on the user's one usage limit, and
   what an agent costs is its model times the context it carries times the requests it makes.
   Give each agent the cheapest model tier that can do its beads (Phase 2), cap how many run
-  at once (Phase 3), and keep each agent's context short (Phase 4).
+  at once (Phase 3), and keep each agent's context short (Phase 4). (Measured: nine agents
+  launched together, each inheriting the orchestrator's top-tier model, used up a five-hour
+  session limit in 25 minutes. Resumed all at once at each reset, with 200-400k tokens of
+  context each, they used it up again in 20-40 minutes, twice.)
 - **Don't do the agents' work.** Your job is planning, relaying and checking. If you start
   implementing, nobody is orchestrating, and your context fills with file dumps.
 - **Never predict an unfinished agent's result.** If the user asks about a running agent,
@@ -83,6 +86,8 @@ when you reach Phase 3 and Phase 4:
    environments, extra gates, measured budgets, files parallel lanes collide on).
 3. Pull before trusting a listing. If `bd dolt remote list` shows a remote, run
    `bd dolt pull` now so `bd list` and `bd show` are not reading a lagging local database.
+   Do not conclude a bead does not exist, or that a hand-off was never written, until you
+   have pulled.
 4. Read the target. For an epic, `bd show <epic>` and `bd show` each child, including
    notes. For a list of IDs, `bd show` each one and its parent, since the parent's notes
    often carry the decisions that govern the children. If the user named nothing, start
@@ -159,7 +164,11 @@ to the bead that unblocks them.
   with every tool result and is re-sent on every request, so it is the length of a run that
   costs, not the bead count. An agent that reaches its budget, even mid-bead, commits what
   passes, writes a checkpoint note on the bead and reports; a fresh agent continues from
-  that note.
+  that note. Nothing reports how close the usage limit is, so short agents that close often
+  are the only way to have work closed properly before it hits. (Measured: agents grew by
+  1.5-2.5k tokens a request, from about 50k at the start to 120-230k by request 50. A
+  10-bead agent ran to 184 tool uses and 367k tokens; a 6-bead agent hit the usage limit on
+  bead 5, mid-edit, with 32 uncommitted files.)
 - **Size beads to fit the budget.** A bead spanning several subsystems or listing more than
   a handful of steps will not fit in one agent. Split it into child beads with dependencies
   before launch (`bd create "..." --parent <epic> --deps blocked-by:<id>`, `bd dep add
@@ -220,7 +229,9 @@ own, git and deploy policy, and the report format.
   `.ddev/config.local.yaml`) and to stop it when done.
 - **Deliver the shared part of the brief once** — via a session worker definition's system
   prompt or a workspace-readable shared brief file per your harness reference — so each
-  per-agent prompt carries only what is particular to its beads.
+  per-agent prompt carries only what is particular to its beads. (Measured: agents briefed
+  in full ran 70 to 126 tool uses against a budget of 50; with one shared brief per kind of
+  slice, 40 to 55.)
 - **Hand each agent the memories that apply, not `bd prime`.** Take keywords from the
   agent's beads (tools, frameworks, paths, deploy targets), run `bd memories <keyword>` for
   each, and paste at most about eight matches verbatim into the prompt (paraphrasing loses
@@ -231,6 +242,8 @@ own, git and deploy policy, and the report format.
 - **Run at most three implementation agents at once** unless the user chose another cap.
   Launch up to the cap concurrently, follow your harness's wait model (ending your turn on
   reactive async harnesses rather than polling), and fill slots by priority as agents finish.
+  Nine at once is not three times faster than three; it reaches the usage limit three times
+  sooner, and then all nine stop mid-edit together.
 
 ## Phase 4 — Orchestrate as reports arrive
 
@@ -257,7 +270,8 @@ When an agent reports (format in `references/agent-report.md`):
 4. **Watch the disk.** Once a workspace's commits are on `main` (check by ancestry or `git
    cherry`) and you will not resume its agent, retire the agent and clean up its workspace
    and branch per your harness reference right away rather than holding fifteen dependency
-   trees until close-out.
+   trees until close-out. (Measured: about 760 MB per worktree in a Laravel and Node
+   project; fifteen of them filled a 96 GB disk and stopped agents at setup.)
 5. **Re-check the queue and launch the next wave** as soon as dependencies land. Run
    `bd ready` after every close — closing a bead can unblock beads the initial plan omitted
    or children filed mid-run — and launch newly ready in-scope work without waiting for
@@ -276,12 +290,17 @@ harness-isolated agent pulls an earlier `wip:` commit via `git cherry-pick <hash
 `git reset --soft HEAD~1`, whereas a plain `git worktree add` directory can be reused in
 place.
 
-**When you need running agents to stop** (user request, low quota, plan change), message
-each running agent (where the harness supports mid-turn messaging) rather than killing it:
-finish only an edit seconds from done; run gates once and commit coherent passing pieces as
-atomic Conventional Commits without pushing anything new (letting an in-flight push finish
-its CI watch); `bd note <bead>` with committed hashes, uncommitted partial work, next step,
-and worktree path/branch; reply briefly and leave the worktree in place.
+**When you need running agents to stop** (user request, low quota, plan change), send each
+running agent this stop request (where the harness supports mid-turn messaging) rather than
+killing it. A killed agent leaves a dirty tree and no note; an agent given this stops within
+a tool round or two with a clean tree and a hand-off:
+
+1. Finish only the edit you are in the middle of, and only if it is seconds from done.
+2. Run the gates once. Commit every coherent piece that passes, as atomic Conventional
+   Commits. Do not push anything new; let an in-flight push finish its CI watch.
+3. `bd note <bead>` with what is committed (hashes, and what each covers), what is
+   uncommitted and partial, what the next step is, and the worktree path and branch.
+4. Reply with the report format, kept short. Leave the worktree in place.
 
 **When agents stop early** (usage limits, crashes, API errors):
 
