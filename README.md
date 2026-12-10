@@ -83,11 +83,11 @@ Personal and work task capture across tools.
 
 Some skills ship inside a plugin instead, alongside behaviour that only an agent's own plugin system can add. A plugin lives at `plugins/<name>/` and holds:
 
-- **`agents/`** — subagent definitions (name, description, tools, prompt) the plugin's skills delegate to.
+- **`agents/`** — subagent definitions (name, description, tools, prompt) in Antigravity's subagent schema that the plugin's skills delegate to.
 - **`plugin.json`** — the manifest Antigravity reads, and **`hooks.json`** beside it for the plugin's Antigravity hooks.
 - **`.claude-plugin/plugin.json`** — the manifest Claude Code reads; it points Claude Code at `claude-code/`.
 - **`skills/`** — the plugin's skills, the only copy of them. `npx skills` does not install these.
-- **`claude-code/`** — Claude Code mods (hooks modules), with their types and tests. Other agents never look in here.
+- **`claude-code/`** — Claude Code mods (hooks modules) and Claude Code `agents/` manifests where tool schemas differ, with their types and tests. Other agents never look in here.
 - **`.codex-plugin/plugin.json`** and **`codex/`** — the manifest and hooks file Codex reads, where a plugin has them.
 - **`core/`** — code more than one agent's hooks share, with its Node tests.
 
