@@ -31,8 +31,11 @@ process.stdin.on("data", c => s += c).on("end", () => {
   fi
 fi
 
-if [ -n "$dir" ] && [ -d "$dir" ]; then
-  cd "$dir" || true
+# Without a workspace, PWD is the plugin's own folder: pulling there would touch
+# whatever repository the plugin happens to be installed in.
+if [ -z "$dir" ] || [ ! -d "$dir" ] || ! cd "$dir"; then
+  printf '{}\n'
+  exit 0
 fi
 
 root=$(git rev-parse --show-toplevel 2>/dev/null || printf '.')
