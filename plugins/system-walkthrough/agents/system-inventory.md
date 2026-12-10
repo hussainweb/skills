@@ -19,7 +19,7 @@ The caller gives you the repository path, the path to write the inventory to, an
 
 Start with the top-level documents (README, AGENTS.md, CLAUDE.md, GEMINI.md, specs, design documents, ADRs), then everything that describes how the system runs (compose files, Dockerfiles, task runners such as mise or Makefiles, CI workflows, Terraform or other infrastructure code, systemd units, Procfiles, deployment guides), then each application's entry point and each shared package's index. Prefer what code and configuration actually do over what documents say. Follow imports to confirm a dependency exists rather than trusting a package manifest alone. When a document and the code disagree, the code wins and the disagreement is recorded.
 
-Use terminal commands only for read-only commands: listing, grepping, counting, `git log` and `git rev-parse`.
+Use the shell only for read-only commands: listing, grepping, counting, `git log` and `git rev-parse`.
 
 ## Output
 
