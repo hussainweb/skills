@@ -4,7 +4,7 @@ description: Merge open Dependabot pull requests in a GitHub repository using th
 allowed-tools: Bash, Read
 metadata:
   authors: "Hussain Abbas"
-  version: "1.8.0"
+  version: "1.8.1"
 ---
 
 # Merge Dependabot PRs
@@ -202,7 +202,7 @@ Markdown table: the reader may be in a terminal or a client that renders tables 
 line per PR: number, dependency, version range, verdict.
 
 Flag every PR whose branch has commits from automation besides Dependabot's (the
-`action_required` ones, and any the authors check in "Rebuilding a branch" turns up):
+`action_required` ones, and any the authors check in [rebuilding-branches.md](references/rebuilding-branches.md) turns up):
 "bot commits; a rebuild would be `@dependabot recreate`, and the workflow redoes them".
 Recreate discards those commits, so the plan is where the user learns it may happen.
 
