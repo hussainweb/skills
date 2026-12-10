@@ -4,7 +4,7 @@ description: Merge open Dependabot pull requests in a GitHub repository using th
 allowed-tools: Bash, Read
 metadata:
   authors: "Hussain Abbas"
-  version: "1.7.1"
+  version: "1.8.0"
 ---
 
 # Merge Dependabot PRs
@@ -242,35 +242,25 @@ the other, and GitHub Actions bumps only touch workflow files. Some cases change
 
 For the PR at the head of each lane:
 
-1. Look at it fresh. The last merge may already have set things moving: Dependabot rebases
-   a conflicted PR on its own when the base moves. If its branch is already on the current
-   base, or Dependabot has just pushed, skip the nudge and wait for CI.
-2. Otherwise nudge it ("Rebuilding a branch", below). A PR that is merely behind, with no
-   conflict, isn't rebased automatically, so it needs the nudge when one of step 2's
-   reasons for a branch behind the base holds. When none does, merge it as it is.
-3. If you nudged, wait about two minutes for Dependabot's new commit. It answers a comment
-   within moments or not at all, so a longer wait only delays the follow-up. If nothing
-   arrives, follow up as "Rebuilding a branch" describes.
-
-   ```bash
-   old=$(gh pr view <n> --json headRefOid --jq .headRefOid)    # before the nudge
-   for i in $(seq 6); do
-     [ "$(gh pr view <n> --json headRefOid --jq .headRefOid)" != "$old" ] && break
-     sleep 20
-   done
-   ```
-
-   Then wait for CI on the new commit:
-
-   ```bash
-   gh pr checks <n> --watch
-   ```
-
-   With several lanes in flight, CI runs concurrently on GitHub, so watching their PRs in
-   turn costs little. Nudge every lane's head first, then watch.
-4. Green: merge it and move that lane on to its next PR. Red: leave it, note why, and move
-   that lane on. Unanswered by both `rebase` and `recreate`: set it aside for step 5 and
-   move the lane on. Merges still go one at a time, whichever lane they come from.
+1. Look at it fresh. Dependabot rebases a conflicted PR automatically when the base moves;
+   if the branch is already on the current base or Dependabot just pushed, skip the nudge
+   and watch CI.
+2. Otherwise nudge it per [references/rebuilding-branches.md](references/rebuilding-branches.md).
+   A PR that is merely behind with no conflict isn't rebased automatically, so nudge only
+   when one of step 2's behind-base reasons holds; otherwise merge it as it is. Always check
+   branch commit authors (`gh pr view <n> --json commits`) before commenting:
+   - **Only Dependabot:** post `@dependabot rebase` (no confirmation needed).
+   - **Dependabot plus `[bot]` automation:** post `@dependabot recreate` (no confirmation if
+     step 3 flagged it; ask first if unflagged).
+   - **A person as well:** post nothing; name the PR and authors and ask.
+3. Wait ~2 minutes for a new head OID (nudge every lane's head first, then watch `gh pr
+   checks <n> --watch`). Follow an unanswered `rebase` with `recreate` when all commits are
+   bots; if `recreate` also goes unanswered, send the PR to step 5 (and once two PRs or all
+   lane heads go unanswered by `recreate`, stop nudging and send the remaining queue to
+   step 5). A Dependabot error reply is an answer, not silence — report it. Never hand-rebase
+   a Dependabot branch or close a PR unasked.
+4. Green: merge and advance the lane. Red: leave it, note why, and advance. Merges still go
+   one at a time across lanes.
 
 Within a lane, order by readiness, not PR number. Whenever one PR goes green, merge it,
 even if it was queued behind another that Dependabot hasn't answered: a stuck PR at the
@@ -297,51 +287,11 @@ Collect failures rather than stopping the batch:
 | `Pull request is not mergeable` while the API says `CLEAN` | GitHub's cached mergeability is stale | Retry once; if it fails the same way, queue it |
 | `Pull request is not mergeable` with pending checks | CI restarted after a base change | Into the queue; wait for CI, no nudge |
 | `action_required` | A pipeline commit's run is waiting for approval | [references/workflow-approvals.md](references/workflow-approvals.md) |
-| Review required | Protection wants an approval | Report; never self-approve or use `--admin` unasked |
+| `Review required` | Protection wants an approval | Report; never self-approve or use `--admin` unasked |
 
-#### Rebuilding a branch
-
-Nudge a branch only when the automatic rebase isn't coming or isn't enough (step 4
-says when), and only for the PR at the head of its lane. Act; don't leave the user a
-command to type. Who has committed to the branch decides what you send:
-
-```bash
-gh pr view <n> --json commits --jq '[.commits[].authors[] | {login, email}] | unique'
-```
-
-- **Only Dependabot:** comment `@dependabot rebase`. This isn't a git rebase. It runs the
-  same refresh job as `recreate`, regenerating the update and lockfile against today's base
-  and picking up any newer release, so age alone is no reason to recreate. Either comment
-  can go unanswered; when `rebase` does, `recreate` usually works.
-- **Dependabot plus automation** (a login or email ending in `[bot]`, or a workflow the user
-  says commits to these branches): comment `@dependabot recreate`. Dependabot won't rebase a
-  branch someone else has pushed to. Recreate discards the extra commits, which is fine:
-  the workflow reruns on the rebuilt branch and redoes them, and its run will likely land
-  in `action_required`.
-- **A person as well:** send nothing. Their commit may be a fix the bump needed, and
-  recreate would discard it. Name the PR and the authors and ask what to do.
-
-```bash
-gh pr comment <n> --body "@dependabot rebase"     # or recreate
-```
-
-`rebase` needs no confirmation. `recreate` needs none on a PR the plan flagged as having bot
-commits (step 3): the user has seen that line. On a PR the plan didn't flag, say what the
-extra commits are and ask before sending it. If Dependabot answers a `rebase` by saying the
-branch was edited, or nothing happens within two minutes, recheck the authors: all bots
-means follow up with `recreate`, otherwise ask. If a recreate also goes unanswered,
-Dependabot won't rebuild that PR this run: set it aside for step 5.
-
-Silence is rarely about one PR. An outage or a stalled update job mutes Dependabot for the
-whole repository, so once two PRs in a row, or every lane head nudged together, go
-unanswered by `recreate`, stop nudging. Send the rest of the rebuild queue to step 5 too,
-instead of spending four minutes on each. A reply that reports an error with the update
-itself ("Dependabot can't resolve your dependency files") is an answer, not silence: the
-same update will most likely fail for you too. Report that PR with Dependabot's message.
-
-Never rebase a Dependabot branch by hand: that is exactly the "someone else pushed" state
-that stops Dependabot's own rebases. Never close a Dependabot PR unless asked: closing tells
-Dependabot to stop offering that update.
+Full branch-rebuilding mechanics, wait loops, and inventory edge cases (pre-1.0 semver
+flags, grouped updates, lazy mergeability, GraphQL commit limits) live in
+[references/rebuilding-branches.md](references/rebuilding-branches.md).
 
 ### 5. Take over what Dependabot won't rebuild
 
@@ -404,9 +354,13 @@ Do this after the merges, so nothing delays the bumps cleared to land. For each 
 each grouped PR whose worst member is a major, judge the risk for this project and give a
 verdict of Low risk, Needs work first, or Can't tell. Follow
 [references/assessing-majors.md](references/assessing-majors.md) for the evidence to gather
-and how to write it up. When the plan is empty, deliver the plan and the assessments in one
-reply; the read-out is the only useful thing that run produces. Skip only when the user
-asked.
+and how to write it up (first rebuilding any stale major branch so CI reflects the current
+base). When there are two or more held-back majors, fan their read-only assessments out in
+parallel — via `run_workflow` (`parallel()` on `flash` returning `{pr, verdict, summary,
+prompt_injection_finding}`) when available, or parallel read-only subagents (`Agent` /
+`task`) otherwise — which keeps `--notes` dumps out of your main context and isolates
+untrusted upstream release notes from the agent holding merge authority. When the plan is
+empty, deliver the plan and the assessments in one reply; skip only when the user asked.
 
 ### 8. Report the outcome
 
@@ -457,29 +411,3 @@ merged, or still open with what you tried.
 Skip the question when there are no red PRs, and when the user already said to fix them
 (see overrides). PRs held for other reasons (majors, no CI, `unknown` bumps) aren't
 failing; don't offer to fix those.
-
-## Notes on the moving parts
-
-**Author filter.** Dependabot PRs are authored by `app/dependabot`. Pass `--author` for the
-legacy `dependabot-preview` or a mirror bot.
-
-**Pre-1.0 versions.** `0.5.6 → 0.6.0` is a minor by the letter of semver, but pre-1.0
-projects routinely break in that slot. The script flags these; carry the flag into the
-report.
-
-**Release notes come from the PR body.** The inventory ignores the collapsed `<details>`
-blocks; `--notes` is built on them. Some ecosystems never get notes (`@types/*`) and some
-upstreams only link a blog post, so empty notes mean "look upstream", not "nothing changed".
-
-**Grouped updates** are classified by their worst member. The PR is atomic, so its risk is
-the maximum risk in it.
-
-**`mergeStateStatus` needs the `repo` token scope.** Without it the script retries without
-that field and says so, and protection failures surface only at merge time.
-
-**Mergeability is computed lazily.** A fresh PR can report `UNKNOWN`; re-run the script.
-
-**Commit data comes from a separate GraphQL query.** Don't add `commits` to the script's
-`gh pr list` query: GitHub rejects it above ~48 PRs. The script's module docstring explains
-why. If a PR's commits can't be fetched, it falls back to the body, is likelier to come out
-`unknown`, and the script notes it.

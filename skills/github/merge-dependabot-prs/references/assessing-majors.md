@@ -9,9 +9,9 @@ waits for the user to name it.
 
 Check staleness first (SKILL.md, step 2). On a major that has sat for a while, the green
 tick is least trustworthy and carries the most weight. If the branch is stale, have
-Dependabot rebuild it (see "Rebuilding a branch" in SKILL.md) and read CI on the rebuilt
-branch before writing the assessment. Otherwise you are grading the upgrade on a suite that
-no longer matches the project.
+Dependabot rebuild it (see [rebuilding-branches.md](rebuilding-branches.md)) and read CI on
+the rebuilt branch before writing the assessment. Otherwise you are grading the upgrade on a
+suite that no longer matches the project.
 
 Then run the bundled script, which collects what Dependabot attached to the PR:
 
