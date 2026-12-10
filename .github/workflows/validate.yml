@@ -1,0 +1,55 @@
+name: Validate plugins
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  repo-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 scripts/check_repo.py
+
+  claude-code:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+      - run: npm install -g @anthropic-ai/claude-code
+      # Validation reads files only: it needs no login or API key.
+      - name: Validate marketplace and plugins
+        run: |
+          status=0
+          claude plugin validate --strict . || status=1
+          for manifest in plugins/*/.claude-plugin/plugin.json; do
+            dir=${manifest%/.claude-plugin/plugin.json}
+            echo "::group::$dir"
+            claude plugin validate --strict "$dir" || status=1
+            echo "::endgroup::"
+          done
+          exit $status
+
+  antigravity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: curl -fsSL https://antigravity.google/cli/install.sh | bash
+      # Only plugins with a root plugin.json are Antigravity plugins; the
+      # others (model-bar) are Claude Code only.
+      - name: Validate plugins
+        run: |
+          status=0
+          for manifest in plugins/*/plugin.json; do
+            dir=${manifest%/plugin.json}
+            echo "::group::$dir"
+            "$HOME/.local/bin/agy" plugin validate --strict "$dir" || status=1
+            echo "::endgroup::"
+          done
+          exit $status
