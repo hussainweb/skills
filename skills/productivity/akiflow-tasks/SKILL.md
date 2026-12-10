@@ -35,7 +35,7 @@ Skip:
 ## Workflow Before Creating a Task
 
 Keep bulk Akiflow reads out of the main conversation's context:
-- **Prefer a lightweight subagent for reads:** Where the harness supports subagents with MCP access, delegate steps 1–4 below to a disposable lightweight/fast subagent. Have it return **only** the user's relevant workflow preferences, 0–3 candidate duplicate tasks (ID, title, URL), the resolved `project_id` / `folder_id` (or suggestion to create one), and resolved `tags_ids` — never the full task list.
+- **Prefer a lightweight subagent for reads:** Where the harness supports subagents with MCP access, delegate steps 1–4 below to a disposable lightweight/fast subagent (on Antigravity, use `self` on `flash_lite` or `flash` rather than `research`, which has no MCP access; when subagents are async-only and you are merely drafting a quick inline confirmation, tightly scoped inline calls filtered by script avoid an extra turn boundary). Have it return **only** the user's relevant workflow preferences, 0–3 candidate duplicate tasks (ID, title, URL), the resolved `project_id` / `folder_id` (or suggestion to create one), and resolved `tags_ids` — never the full task list.
 - **Filter spilled outputs with a script:** If an MCP response is large enough that the harness spills it to a file on disk, never read the full file into context; filter it with `rg` or a short script for keywords from the candidate task title or source link.
 - **Cache within the session:** Reuse `get_user_context`, `list_projects`, and `list_tags` results for the rest of the session rather than re-fetching them for every task.
 
