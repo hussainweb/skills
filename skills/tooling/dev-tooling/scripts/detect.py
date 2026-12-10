@@ -61,7 +61,12 @@ def file_list():
 
 def load_json(path):
     try:
-        return json.loads(Path(path).read_text())
+        raw = Path(path).read_text()
+        try:
+            return json.loads(raw)
+        except ValueError:
+            cleaned = re.sub(r",(\s*[}\]])", r"\1", re.sub(r"(?m)^\s*//.*$", "", raw))
+            return json.loads(cleaned)
     except (OSError, ValueError):
         return {}
 
@@ -273,7 +278,7 @@ CONFIGS = {
     "ty": r"(^|/)ty\.toml$",
     "golangci": r"(^|/)\.golangci\.(ya?ml|toml|json)$",
     "serena": r"(^|/)\.serena/project\.yml$",
-    "mcp": r"(^|/)\.mcp\.json$",
+    "mcp": r"(^|/)(\.mcp\.json|\.agents/mcp_config\.json|opencode\.jsonc?|\.codex/config\.toml)$",
 }
 # Agent guidance files, root only.
 for f in ("AGENTS.md", "CLAUDE.md", "GEMINI.md", "ai_best_practices.yaml", "boost.json"):
@@ -281,9 +286,18 @@ for f in ("AGENTS.md", "CLAUDE.md", "GEMINI.md", "ai_best_practices.yaml", "boos
         text = (ROOT / f).read_text(errors="replace")
         marks = [m for m, rx in (("ai-best-practices", r"ai-best-practices"), ("laravel-boost", r"<laravel-boost-guidelines>")) if re.search(rx, text)]
         out(f"agent.{f}", "yes" + (f" (managed: {', '.join(marks)})" if marks else ""))
-for d in (".agents/skills", ".claude/skills", ".ai/rules", ".ai/guidelines"):
+for d in (".agents/skills", ".agents/rules", ".claude/skills", ".opencode/skills", ".ai/rules", ".ai/guidelines"):
     if (ROOT / d).is_dir():
         out(f"agent.dir[{d}]", len([x for x in (ROOT / d).iterdir()]))
+for f, key in ((".mcp.json", "mcpServers"), (".agents/mcp_config.json", "mcpServers"), ("opencode.json", "mcp"), ("opencode.jsonc", "mcp")):
+    if (ROOT / f).exists():
+        data = load_json(ROOT / f) or {}
+        if isinstance(data.get(key), dict) and data[key]:
+            out(f"agent.mcp[{f}]", ", ".join(sorted(data[key])))
+if (ROOT / ".codex/config.toml").exists():
+    codex_mcp = sorted(set(re.findall(r"^\[mcp_servers\.([\w-]+)", (ROOT / ".codex/config.toml").read_text(errors="replace"), re.M)))
+    if codex_mcp:
+        out("agent.mcp[.codex/config.toml]", ", ".join(codex_mcp))
 for name, rx in CONFIGS.items():
     hits = matching(rx, 6)
     own = [h for h in hits if not scaffolded(h)]

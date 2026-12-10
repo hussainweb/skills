@@ -9,8 +9,8 @@ The direction: Serena is the primary route to language servers, because it works
 The commands here use Claude Code's `claude mcp` CLI as the worked example. Translate each into the running agent's own mechanism, its MCP command or config file, and keep the scope the entry asks for:
 
 - **local** — this user and this project, not committed.
-- **user** — this user, every project.
-- **project** — committed and shared with the team, such as Claude Code's `.mcp.json`.
+- **user** — this user, every project (for example `~/.gemini/config/mcp_config.json` in Antigravity).
+- **project** — committed and shared with the team, in the file the running agent reads: `.agents/mcp_config.json` in Antigravity (`mcpServers`), `.mcp.json` in Claude Code (`mcpServers`), `opencode.json` in OpenCode (`mcp`), or `.codex/config.toml` in Codex (`[mcp_servers.<name>]`). Antigravity does not read `.mcp.json`, and Claude Code ignores `mcpServers` in `.claude/settings.json`.
 
 "The agent's MCP list" means whatever shows the registered servers and whether they connect, such as `claude mcp list`. When the agent has no equivalent of a scope, say so and use the closest one that does not commit a machine-specific path.
 
@@ -28,9 +28,9 @@ Nothing is installed per machine. The registration runs Serena through `uvx`, wh
 ### The registration
 
 - **Tier:** always
-- **Scope:** project, committed in the agent's shared MCP config (`.mcp.json` in Claude Code). Not local scope: a local registration has to be repeated on every machine and every clone, and leaves teammates without the tool. Not user scope: that starts Serena in every repository the user opens.
-- **Present when:** the project's shared MCP config has a `serena` server. A `serena` server at local or user scope instead counts as conflicting: move it into the project config and remove the private one (`claude mcp remove serena -s local`).
-- **Register:** merge this entry into `.mcp.json`:
+- **Scope:** project, committed in the running agent's shared MCP config (`.agents/mcp_config.json` in Antigravity, `.mcp.json` in Claude Code, `opencode.json` in OpenCode, `.codex/config.toml` in Codex). Not local scope: a local registration has to be repeated on every machine and every clone, and leaves teammates without the tool. Not user scope: that starts Serena in every repository the user opens.
+- **Present when:** the project's shared MCP config for the running agent has a `serena` server (the detect script prints `agent.mcp[<file>]`). A `serena` server at local or user scope instead counts as conflicting: move it into the project config and remove the private one (`claude mcp remove serena -s local`).
+- **Register:** merge this entry into the running agent's project MCP config (`.agents/mcp_config.json` or `.mcp.json` shown below; translate the outer shape for `opencode.json` or `.codex/config.toml`):
 
 ```json
 {
