@@ -38,7 +38,7 @@ Help them fix issues:
 4. For hooks: read `references/14-oop-hooks.md`; `.module` files are deprecated, `hook_module_implements_alter()` and `hook_hook_info()` are gone in 12, hooks in `.inc` files are silently ignored
 5. For tests: PHPUnit 12 ignores annotations; every Kernel/Functional test needs `#[RunTestsInSeparateProcesses]`
 6. For theme issues: read `references/11-theming.md` for Starterkit, OOP theme hooks and the Olivero/Claro removal
-7. **Parallelizing post-Rector custom fixes:** once Rector finishes its mechanical pass on the bridge version (11.5), remaining manual conversions across disjoint custom modules (`modules/custom/*`) and themes (`themes/custom/*`) can be split across parallel isolated workers (via `/swarm` or isolated subagent worktrees, keeping `composer.json` with one owner) with an independent read-only verifier running PHPStan, `upgrade_status` and PHPUnit before merging.
+7. **Parallelizing post-Rector custom fixes:** once Rector finishes its mechanical pass on the bridge version (11.5), remaining manual conversions across disjoint custom modules (`modules/custom/*`) and themes (`themes/custom/*`) can be split across parallel isolated workers (isolated subagent worktrees, or a `/swarm` board only when the user has invoked `/swarm` themselves; keep `composer.json` with one owner) with an independent read-only verifier running PHPStan, `upgrade_status` and PHPUnit before merging.
 
 ### If they're ready to run the Composer upgrade
 
