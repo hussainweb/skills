@@ -6,7 +6,7 @@ argument-hint: "[keyword to limit the review, e.g. deploy]"
 allowed-tools: Bash, Read, Grep, Glob, Edit, Write, AskUserQuestion
 metadata:
   authors: "Hussain Abbas"
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # Trimming beads memories
@@ -80,10 +80,11 @@ decision takes seconds. Nothing is forgotten, rewritten or moved before they say
    already not reaching sessions, chosen by key order. That is the strongest reason to trim,
    and it changes the framing of "keep" from "harmless" to "displaces something else".
 
-3. Read the repo's `AGENTS.md`, `CLAUDE.md` and README (and anything they point to), and
-   glance at `bd list --status open --type epic` for the open epics. You need to know what
-   the project is and what its docs already say, because a memory that restates the docs is a
-   duplicate, and a memory about an area is best placed on that area's epic.
+3. Read the repo's `AGENTS.md`, any harness rule files (`CLAUDE.md`, `GEMINI.md`, `.agents/rules/`)
+   and README (and anything they point to), and glance at `bd list --status open --type epic`
+   for the open epics. You need to know what the project is and what its docs already say,
+   because a memory that restates the docs is a duplicate, and a memory about an area is best
+   placed on that area's epic.
 
 ## Phase 2 — Gather evidence per memory
 
@@ -91,11 +92,18 @@ For each memory, work out what it claims and run the cheap checks that bear on i
 commands per memory, not an investigation; the point is to hand the user facts they would
 otherwise have to look up.
 
+When there are more than about ten memories to check, keep the probe output out of your main
+context by fanning chunks of 5–8 memories out in parallel to read-only workers on the
+smallest/fastest model tier — via `run_workflow` (`parallel()` with `model="flash_lite"` and
+a JSON `schema`) when `run_workflow` is available, parallel read-only subagents (`Agent`
+with `model: "haiku"` or `task`) otherwise, or inline sequentially when fewer than ten or no
+subagent tool exists — returning `{key, evidence, verdict, destination}` per memory.
+
 | The memory mentions | Check | What it tells you |
 |---|---|---|
 | A file, path, command, flag, env var, service | `grep -rn`, `ls`, `git log --oneline -3 -- <path>` | Whether it still exists, and when the area was last touched |
 | A bead ID | `bd show <id>` | Whether that work is closed, and whether its notes already carry the same knowledge |
-| A convention or rule | Search `AGENTS.md`, `CLAUDE.md`, `.beads/PRIME.md` | Whether the repo docs already say it |
+| A convention or rule | Search `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.agents/rules/`, `.beads/PRIME.md` | Whether the repo docs already say it |
 | A decision | `bd search <topic>`, look for ADRs in `docs/` | Whether a bead note or ADR already records it |
 | A tool, version or dependency | The lockfile, `composer.json`, `package.json`, etc. | Whether the version or tool it describes is still the one in use |
 | A bug, error, gotcha or tool quirk | Look for a lint rule, test, CI step or script that already covers it | Whether it is already enforced (drop), could recur (replace with a check), or can't recur (drop) |
@@ -161,9 +169,10 @@ another), a handful per round, so no round is a wall. For each memory show:
 - the evidence, in one line ("names `scripts/deploy.sh`, deleted in a1b2c3d in June"),
 - the recommended verdict, and the destination for a move.
 
-Where AskUserQuestion is available, ask one question per memory with the recommendation as
-the first option, labelled as such, and the other verdicts as alternatives; the user can
-always type something else. Where it isn't, list the batch and ask for answers by key.
+Where a structured question tool (`AskUserQuestion`, `ask_question`, `question`) is
+available, ask one question per memory with the recommendation as the first option, labelled
+as such, and the other verdicts as alternatives; the user can always type something else.
+Where it isn't, list the batch and ask for answers by key.
 
 Two orderings make a large set tractable:
 
