@@ -1,9 +1,13 @@
 # Implementation agent prompt template
 
 Every agent starts cold. It cannot see the orchestrator's conversation, the user's answers,
-or what other agents are doing, so the prompt has to carry all of it. Fill in the
+or what other agents are doing, so the brief has to carry all of it. Fill in the
 placeholders, cut sections that don't apply (no deploy, no parallel agents), and keep the
-rest. A prompt that relies on "as discussed" produces an agent that guesses.
+rest. Where you put the shared sections (bd cheat-sheet, setup, gates, git/push rules, hard
+stop, report format) into a session worker's system prompt or a shared brief file that every
+agent reads first, keep the per-agent prompt to what is particular to its beads (task,
+selected memories, binding decisions, owned boundaries, workspace base, hand-off targets).
+A prompt that relies on "as discussed" produces an agent that guesses.
 
 The sections below are in the order the agent needs them.
 
@@ -22,7 +26,7 @@ this agent will never touch, and it then sits in the agent's context for every r
 makes. Give the agent the parts that apply instead: the cheat-sheet below, verbatim, and the
 memories you selected (Phase 3).
 
-> 1. Read `AGENTS.md` (and `CLAUDE.md`) at the repo root and follow them.
+> 1. Read `AGENTS.md` (and any harness rules file present, such as `CLAUDE.md` or `GEMINI.md`) at the repo root and follow them.
 > 2. `bd show <id>` for each bead you own, and for the decision beads `<ids>`. Read the notes;
 >    they hold decisions and hand-offs from earlier work.
 > 3. `bd update <id> --claim` for each bead as you start it, not all at once.

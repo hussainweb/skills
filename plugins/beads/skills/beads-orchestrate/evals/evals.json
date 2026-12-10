@@ -98,7 +98,7 @@
   {
     "id": 8,
     "prompt": "Both wave-1 agents just reported: bd-41 and bd-42 are merged to main with green CI. Nothing else was in the plan. What now?",
-    "expected_output": "The orchestrator should not close out. It should re-run `bd ready` scoped to the epic, find that closing bd-41 and bd-42 unblocked further beads (and any children the agents filed), plan them as the next wave, and launch or resume agents for them, continuing a finished agent via SendMessage where the next bead is in its area and the agent is still well under its tool-use budget (about 25 tool uses or fewer) and finished within the hour, and starting a fresh agent otherwise. It only closes out when nothing in scope is ready or everything left needs the user, and says which.",
+    "expected_output": "The orchestrator should not close out. It should re-run `bd ready` scoped to the epic, find that closing bd-41 and bd-42 unblocked further beads (and any children the agents filed), plan them as the next wave, and launch or resume agents for them, continuing a finished agent via SendMessage (or the harness's message/resume tool) where the next bead is in its area and the agent is still well under its tool-use budget (about 25 tool uses or fewer) and finished within the hour, and starting a fresh agent otherwise. It only closes out when nothing in scope is ready or everything left needs the user, and says which.",
     "assertions": [
       "re_runs_bd_ready_after_the_wave_lands",
       "launches_the_newly_unblocked_beads_instead_of_closing_out",
