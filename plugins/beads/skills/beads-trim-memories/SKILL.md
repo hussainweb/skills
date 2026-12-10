@@ -3,10 +3,10 @@ name: beads-trim-memories
 description: Review every persistent beads memory (`bd memories`, the ones `bd prime` injects into each session), gather evidence on whether each is still true and still needed by every session, recommend a verdict per memory, and apply only what the user confirms. Occasional knowledge moves to a note on the bead it concerns, or to a committed knowledge file when no bead owns it. Invoked only by the user via /beads-trim-memories; never trigger this on your own, even when memories look stale.
 disable-model-invocation: true
 argument-hint: "[keyword to limit the review, e.g. deploy]"
-allowed-tools: Bash, Read, Grep, Glob, Edit, Write, AskUserQuestion
+allowed-tools: Bash, Read, Grep, Glob, Edit, Write, Agent, AskUserQuestion
 metadata:
   authors: "Hussain Abbas"
-  version: "1.2.0"
+  version: "1.2.1"
 ---
 
 # Trimming beads memories
