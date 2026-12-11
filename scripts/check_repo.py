@@ -4,23 +4,25 @@
 1. A plugin agent kept in two manifests (agents/ in Antigravity's schema and
    claude-code/agents/ in Claude Code's) must have the same body in both: only
    the frontmatter, where the tool names differ, may differ.
-2. No SKILL.md may exceed the 24 KiB preload limit that skills here are
-   trimmed to fit (see the merge-dependabot-prs history).
+2. No SKILL.md body (the text after the frontmatter) may exceed 24,000 bytes:
+   Antigravity loads only that much. `agy plugin validate` warns about this,
+   but only for skills inside a plugin; the skills under skills/ are installed
+   with `npx skills` and no validator sees them.
 """
 
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SKILL_LIMIT = 24 * 1024
+SKILL_LIMIT = 24000
 SKIP = {"node_modules", ".git"}
 
 
 def body(path):
     """Return the text after the YAML frontmatter."""
-    text = path.read_text()
-    if text.startswith("---\n"):
-        end = text.find("\n---\n", 4)
+    text = path.read_bytes()
+    if text.startswith(b"---\n"):
+        end = text.find(b"\n---\n", 4)
         if end != -1:
             return text[end + 5 :]
     return text
@@ -44,9 +46,9 @@ for cc_agent in walk("claude-code/agents/*.md"):
         errors.append(f"{rel}: body differs from {twin.relative_to(ROOT)}")
 
 for skill in walk("SKILL.md"):
-    size = skill.stat().st_size
+    size = len(body(skill))
     if size > SKILL_LIMIT:
-        errors.append(f"{skill.relative_to(ROOT)}: {size} bytes, over the {SKILL_LIMIT}-byte limit")
+        errors.append(f"{skill.relative_to(ROOT)}: body is {size} bytes, over the {SKILL_LIMIT}-byte limit")
 
 for e in errors:
     print(f"error: {e}")
