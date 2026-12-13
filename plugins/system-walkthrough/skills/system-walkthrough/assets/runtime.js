@@ -252,6 +252,138 @@
   });
   addEventListener('resize', () => { if (active && !manual) apply(active, true); });
 
+  // ---- ask ---------------------------------------------------------------
+  // Every step can hand its claim and evidence to a coding agent as a prompt on
+  // the clipboard. Where the host lets the page ask a model (a Claude artifact
+  // with the "sample" capability) and the build embedded the cited code
+  // (--ask), the step can also be questioned in place.
+  let page = {};
+  try { page = JSON.parse(document.getElementById('wt-data').textContent); } catch {}
+  const refsOf = (step) => { try { return JSON.parse(step.el.dataset.evidence || '[]'); } catch { return []; } };
+  const titleOf = (step) => step.el.querySelector('h3').textContent.trim();
+  const proseOf = (step) => [...step.el.children].filter((c) => !c.matches('h3, .evidence, .wt-ask'))
+    .map((c) => (c.innerText || c.textContent).trim()).filter(Boolean).join('\n\n');
+  function promptFor(step) {
+    const refs = refsOf(step);
+    return `In the ${page.title || 'this'} repository, look at this step of its system walkthrough` +
+      (page.commit ? ` (written against commit ${page.commit})` : '') + `: "${titleOf(step)}".\n\n` +
+      `The walkthrough says:\n${proseOf(step)}\n\n` +
+      (refs.length ? `Evidence it cites:\n${refs.map((r) => '- ' + r).join('\n')}\n\n` : '') +
+      `Read the cited code before answering; don't guess. Say first whether the code still supports what the walkthrough says, ` +
+      `then explain how this part works and what it connects to. Answer briefly.`;
+  }
+  function excerptFor(ref) {
+    const m = /^(.*?)(?::(\d+))?$/.exec(ref), chunks = (page.excerpts || {})[m[1]]; if (!chunks) return null;
+    const line = m[2] ? Number(m[2]) : 1;
+    const c = chunks.find((k) => line >= k.start && line < k.start + k.text.split('\n').length) || chunks[0];
+    return c ? `--- ${m[1]}, from line ${c.start} ---\n${c.text}` : null;
+  }
+  function contextFor(step) {
+    const d = step.d, chapter = document.getElementById('ch-' + step.el.dataset.chapter);
+    const code = [...new Set(refsOf(step).map(excerptFor).filter(Boolean))];
+    return [
+      `Walkthrough: ${page.title}${page.commit ? ` at commit ${page.commit}` : ''}`,
+      `Chapter: ${chapter ? chapter.querySelector('h2').textContent.trim() : ''}`,
+      `Step: ${titleOf(step)}`,
+      `Step text:\n${proseOf(step)}`,
+      d.highlight && d.highlight.length ? `Highlighted in the diagram: ${d.highlight.join(', ')}` : '',
+      d.flow && d.flow.length ? `Flow shown, in order: ${d.flow.join(', ')}` : '',
+      refsOf(step).length ? `Evidence cited: ${refsOf(step).join(', ')}` : '',
+      code.length ? `CODE AROUND THE CITED LINES\n${code.join('\n\n')}` : '',
+    ].filter(Boolean).join('\n\n');
+  }
+  const PRESETS = [
+    ['Explain this step', 'Explain what this step describes and how the cited code does it, in plain words.'],
+    ['What does it depend on?', 'What does this part depend on, and what depends on it, as far as the step and the code shown tell?'],
+    ["What's risky here?", 'What in the code shown is fragile or easy to break when changing this part?'],
+  ];
+  let sampler = null, source = null, ctrl = null;
+  const loadSource = () => source || (source = fetch('source.json').then((r) => (r.ok ? r.json() : null)).catch(() => null));
+  function flash(step, text) {
+    const f = step.el.querySelector('.wt-flash'); f.textContent = text;
+    clearTimeout(f.timer); f.timer = setTimeout(() => { f.textContent = ''; }, 3200);
+  }
+  async function copyPrompt(step) {
+    const text = promptFor(step);
+    try { await navigator.clipboard.writeText(text); flash(step, 'Copied. Paste it into a coding agent in this repository.'); }
+    catch {
+      // No clipboard here (an insecure origin, a refusing frame): show the text to copy by hand.
+      const box = step.el.querySelector('.wt-ask-manual') || step.el.querySelector('.wt-ask').appendChild(Object.assign(document.createElement('textarea'), { className: 'wt-ask-manual', readOnly: true, rows: 8 }));
+      box.value = text; box.focus(); box.select();
+    }
+  }
+  function panelOf(step) {
+    let panel = step.el.querySelector('.wt-ask-panel'); if (panel) return panel;
+    panel = document.createElement('div'); panel.className = 'wt-ask-panel';
+    const presets = document.createElement('div'); presets.className = 'wt-ask-presets';
+    PRESETS.forEach(([label, q]) => {
+      const b = Object.assign(document.createElement('button'), { type: 'button', textContent: label });
+      b.addEventListener('click', () => send(step, q, label)); presets.appendChild(b);
+    });
+    const log = Object.assign(document.createElement('div'), { className: 'wt-ask-log' }); log.setAttribute('aria-live', 'polite');
+    const form = document.createElement('form');
+    const input = Object.assign(document.createElement('input'), { type: 'text', placeholder: 'Ask about this step' }); input.setAttribute('aria-label', 'Ask about this step');
+    form.append(input, Object.assign(document.createElement('button'), { type: 'submit', textContent: 'Ask' }));
+    form.addEventListener('submit', (e) => { e.preventDefault(); const q = input.value.trim(); if (q) { input.value = ''; send(step, q); } });
+    const note = Object.assign(document.createElement('p'), { className: 'wt-ask-note', textContent: page.source
+      ? 'Answers come from the step, the code around its cited lines, and the cited files.'
+      : 'Answers come from the step and the code around its cited lines, not the whole repository.' });
+    panel.append(presets, log, form, note); step.el.querySelector('.wt-ask').appendChild(panel);
+    return panel;
+  }
+  async function send(step, q, shown) {
+    if (!sampler) return;
+    if (ctrl) ctrl.abort(); const mine = ctrl = new AbortController();
+    const log = panelOf(step).querySelector('.wt-ask-log');
+    const qEl = Object.assign(document.createElement('p'), { className: 'q', textContent: shown || q });
+    const aEl = Object.assign(document.createElement('p'), { className: 'a', textContent: 'Thinking…' });
+    log.append(qEl, aEl);
+    const files = page.source ? await loadSource() : null;
+    if (mine.signal.aborted) { aEl.textContent = 'Stopped.'; return; }
+    const brief = 'You answer a question about one step of a guided walkthrough of a codebase, for someone learning the system. ' +
+      'Below are the step, what its diagram shows, and the code around the lines it cites. Base the answer on that code. ' +
+      (files ? 'To read a whole cited file, call read_file with one of these paths: ' + Object.keys(files).slice(0, 200).join(', ') + '. '
+        : 'If the answer needs code you were not given, say in one short line which file to open. ') +
+      'Answer in at most 150 words of plain sentences or a short list. No headings, no preamble.\n\n' + contextFor(step);
+    const chat = step.chat || (step.chat = []);
+    const msgs = [{ role: 'user', content: brief + '\n\nQUESTION\n' + (chat.length ? chat[0].q : q) }];
+    chat.forEach((h, i) => { if (i) msgs.push({ role: 'user', content: h.q }); msgs.push({ role: 'assistant', content: h.a }); });
+    if (chat.length) msgs.push({ role: 'user', content: q });
+    const opts = { signal: mine.signal, modelTier: 'default', cache: false, onText: ({ text }) => { aEl.textContent = text; } };
+    if (files) opts.tools = [{
+      name: 'read_file', description: 'Read one of the files this walkthrough cites, in full.',
+      inputSchema: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
+      execute: ({ path }) => { const t = files[path]; if (t == null) throw new Error('Not one of the cited files.'); return t.length > 40000 ? t.slice(0, 40000) + '\n… (cut)' : t; },
+    }];
+    try {
+      const r = await sampler(msgs, opts);
+      aEl.textContent = r.text; chat.push({ q, a: r.text });
+    } catch (e) {
+      const code = e && e.code;
+      if (code === 'not_granted') { sampler = null; document.querySelectorAll('.wt-ask [data-ask="open"]').forEach((b) => { b.hidden = true; }); }
+      aEl.textContent = code === 'not_granted' ? 'Asking is not allowed here. Use Copy prompt instead.'
+        : code === 'rate_limited' ? 'Too many questions at once. Try again in a minute.'
+        : e && e.name === 'AbortError' ? 'Stopped.' : 'No answer came back. Copy prompt still works.';
+    }
+  }
+  for (const step of steps) {
+    const bar = document.createElement('div'); bar.className = 'wt-ask';
+    const copy = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Copy prompt', title: 'Copy a prompt about this step for a coding agent' });
+    copy.addEventListener('click', () => copyPrompt(step));
+    const open = Object.assign(document.createElement('button'), { type: 'button', textContent: 'Ask', hidden: true, title: 'Ask about this step here' });
+    open.dataset.ask = 'open';
+    open.addEventListener('click', () => { const p = panelOf(step); p.hidden = p.dataset.seen ? !p.hidden : false; p.dataset.seen = '1'; if (!p.hidden) p.querySelector('input').focus(); });
+    const status = Object.assign(document.createElement('span'), { className: 'wt-flash' }); status.setAttribute('role', 'status');
+    bar.append(open, copy, status); step.el.appendChild(bar);
+  }
+  // The capability resolves late or not at all; the Ask buttons appear only when it does.
+  if (page.ask && window.claude && typeof window.claude.use === 'function') {
+    Promise.resolve(window.claude.use('sample')).then((fn) => {
+      if (typeof fn !== 'function') return;
+      sampler = fn; document.querySelectorAll('.wt-ask [data-ask="open"]').forEach((b) => { b.hidden = false; });
+    }).catch(() => {});
+  }
+
   // initial state: the step named in the hash, else the first one
   const fromHash = steps.find((s) => '#' + s.el.id === location.hash);
   if (fromHash) {

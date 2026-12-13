@@ -14,7 +14,7 @@ any static host.
       scenes/*.d2       one D2 file per scene (fixed layout each)
       index.html        the build output (single file)
 
-Build: `node <skill>/scripts/build.mjs walkthrough/ [--layout tala|elk|dagre] [--lenient] [--fetch-d2]`.
+Build: `node <skill>/scripts/build.mjs walkthrough/ [--out file.html] [--layout tala|elk|dagre] [--lenient] [--fetch-d2] [--share] [--ask] [--source] [--excerpt-lines N]`.
 
 ## What D2 does here
 
@@ -64,6 +64,8 @@ Globs: `stele.*` matches a container and everything inside it; `*` matches all;
     remote: https://github.com/org/repo used with commit for permalinks
     commit: 32e60ef
     editor: vscode                     vscode | cursor | zed | idea
+    publish: local                     local | artifact; unset means ask once
+    artifact: 0b6c...                  id of the published page, to republish to
     ---
 
     # Chapter title
@@ -118,6 +120,42 @@ A manual pan or zoom is kept until the next step, which resumes the story's
 camera. Overview also ends on the next step. Dimmed elements stay readable on
 purpose: they are context, not noise.
 
+## Asking about a step
+
+Every step has a **Copy prompt** button. It puts a prompt on the clipboard
+that names the step, quotes what the walkthrough says, lists the evidence
+references and asks a coding agent to read the cited code and say whether it
+still supports the claim. It works wherever the page is opened, with any
+agent that has the repository.
+
+A page built with `--ask` and published where pages may call a model (a
+Claude artifact with the `sample` capability) also shows an **Ask** button on
+each step: three preset questions and a free one, answered in place. The
+model gets the step, what the diagram highlights, and the code around the
+cited lines. Everywhere else the Ask button stays hidden.
+
+## Copies that leave the machine
+
+The default build is for the person who ran it: evidence links open the file
+in a local editor, so the page holds the absolute path of the checkout. Use
+`--share` for any page that will be committed, hosted or sent to someone,
+which includes the usual `docs/walkthrough/index.html`.
+
+- `--share` writes no local path. Evidence links go to the remote permalink
+  when `remote` and `commit` are set and are plain text otherwise; a document
+  cited from outside the repository shows only its file name.
+- `--ask` embeds the lines around each cited line (12 either side;
+  `--excerpt-lines N` changes it), read from the checkout. Values that look
+  like secrets are masked, and `.env` files keep only their keys.
+- `--source` implies `--ask` and writes `source.json` beside the page: every
+  cited file in full (files over 100 KB and anything past 3 MB in total are
+  left as excerpts). The page offers it to the model as a `read_file` tool.
+  Publish it with the page.
+
+Anyone who can open a page can read the code it carries. Publishing is never
+required: `publish: local`, or asking for a local walkthrough, keeps
+everything on disk whatever the harness offers.
+
 ## Framework profiles
 
 `references/drupal-profile.md` describes how a Drupal site gets its own
@@ -143,6 +181,13 @@ migrations.
   containers scene is the example to split.
 - `--fetch-d2` does not verify a checksum of the downloaded release.
 - No evals yet.
+- Secret masking in `--ask` and `--source` output is pattern-based and best
+  effort. Read a page before sharing it outside the team.
+- Excerpts come from the checkout, not from `commit:`. The build prints a
+  note when the two differ, but does not say which steps are affected.
+- In-page Ask has been tested against a stand-in for the `sample` capability,
+  and the model sees only cited code, so it cannot answer about files no step
+  cites.
 - A built page embeds the runtime, stylesheet and C4 classes of the moment,
   so a plugin change does not reach existing walkthroughs until each is
   rebuilt, and nothing records which plugin version built a page.
