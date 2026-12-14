@@ -4,7 +4,7 @@ description: Run a multi-agent development session over a batch of beads (`bd`) 
 allowed-tools: Bash, Read, Grep, Glob, Agent, SendMessage, AskUserQuestion
 metadata:
   authors: "Hussain Abbas"
-  version: "1.6.1"
+  version: "1.6.2"
 ---
 
 # Beads orchestration
@@ -84,10 +84,12 @@ when you reach Phase 3 and Phase 4:
    conventions and deploy rules you will pass to agents. If `.beads/KNOWLEDGE.md` exists,
    read its sections on orchestrating agents and on the areas your beads touch (worktree dev
    environments, extra gates, measured budgets, files parallel lanes collide on).
-3. Pull before trusting a listing. If `bd dolt remote list` shows a remote, run
-   `bd dolt pull` now so `bd list` and `bd show` are not reading a lagging local database.
-   Do not conclude a bead does not exist, or that a hand-off was never written, until you
-   have pulled.
+3. Pull before trusting a listing. If `bd context --json` shows `"dolt_mode": "server"`,
+   the beads live on a central server: every agent reads and writes it directly, so there
+   is nothing to pull, and agents never run `bd dolt pull` or `bd dolt push`. Otherwise, if
+   `bd dolt remote list` shows a remote, run `bd dolt pull` now so `bd list` and `bd show`
+   are not reading a lagging local database. Do not conclude a bead does not exist, or that
+   a hand-off was never written, until you have pulled.
 4. Read the target. For an epic, `bd show <epic>` and `bd show` each child, including
    notes. For a list of IDs, `bd show` each one and its parent, since the parent's notes
    often carry the decisions that govern the children. If the user named nothing, start

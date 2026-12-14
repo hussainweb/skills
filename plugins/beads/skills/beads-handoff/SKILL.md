@@ -6,7 +6,7 @@ argument-hint: "[what the next conversation should focus on]"
 allowed-tools: Bash, Read, Grep, Glob, Edit, Write, AskUserQuestion
 metadata:
   authors: "Hussain Abbas"
-  version: "1.0.0"
+  version: "1.0.1"
 ---
 
 # Handing a conversation off to beads
@@ -41,6 +41,8 @@ most of what was said in the conversation goes nowhere at all.
   than as fact. The next agent trusts notes more than it should.
 - **Don't push or deploy.** Commits follow the user's standing instructions. Pushing
   (git or `bd dolt push`) happens only if the user's instructions or this conversation say so.
+  On a central server (`bd context --json` shows `"dolt_mode": "server"`) every bead write
+  is already on the server; there is no `bd dolt push` to hold back or to report.
 
 ## Phase 1 — Gather state
 
