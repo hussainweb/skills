@@ -26,7 +26,7 @@ Run the phases in order and keep the files from each. Do not write prose until t
    6. How it runs: deployment, secrets, isolation, observability, backups.
    7. Surprises: one step per disagreement, with the evidence that settles it. Each is a candidate issue.
    8. Where to start reading: the ten files in order.
-   Every step gets `evidence:` lines. Write for a peer reading alone: say what the code does and where, not what it is meant to do. Keep each step to one idea and about a paragraph.
+   Every step gets `evidence:` lines. Write for a peer reading alone: say what the code does and where, not what it is meant to do. Keep each step to one idea and about a paragraph. Claims that something holds everywhere ("every", "nothing", "always", "keeps X inside Y", "first-class") are where stories most often go wrong: cite the line that enforces the claim, or narrow the claim to what the cited lines show. A claim that something is absent is safer, because a search can settle it.
 
 4. **Build and verify.** `node <skill>/scripts/build.mjs <dir> --share` (add `--fetch-d2` the first time on a machine without D2). `--share` links evidence to the remote and writes no local path, which is what a page that will be committed, hosted or sent to anyone needs, and `docs/walkthrough/index.html` usually is one. Leave it out only for a copy that stays on this machine, where evidence then opens in the local editor. The build fails on any id that matches nothing and any evidence file that does not exist; fix the story, not the validator. Then run the plugin's `walkthrough-verify` agent (or a subagent briefed from `../../agents/walkthrough-verify.md`) with the story path, the repository path and an output path such as `docs/walkthrough/verify.md`; for stories past roughly three chapters, fan verification out one chapter per worker in parallel — via `run_workflow` (`parallel()` with `type_name="walkthrough-verify"` and `model="flash"`) when available, or parallel subagents otherwise — so each worker checks every `evidence:` line in full rather than skimming, and combine their reports into `verify.md`. Apply its replacement sentences for contradicted, unverified and imprecise claims. If the user described the design they expected, pass that sketch too and surface the diff in the surprises chapter. Finally open the result headless, screenshot a sample of steps by hash (`#s-12`), and look at them: check that the camera frames what the text talks about, that highlighted elements are the ones named, and that no scene is unreadably dense. Fix scenes or `camera:` directives and rebuild.
 
@@ -51,6 +51,8 @@ A profile never changes the page format. The framework application stays one box
 ## Output location
 
 Default to `docs/walkthrough/` inside the target repository (`story.md`, `scenes/`, `index.html`). The HTML is self-contained; the story and scenes are the source to re-run after the code changes, with a new `commit:` in the front matter.
+
+To refresh an existing walkthrough, start with `git diff --stat <old commit>..HEAD` to see what moved, then run the inventory again. If the containers or the scene set changed, rewrite the story and scenes from the new inventory; patching the old ones keeps boxes and steps that no longer exist. Otherwise edit them in place. Either way, verify every step again, not only the ones you touched, because a claim goes out of date when the code changes and nothing about the claim shows it.
 
 ## Requirements
 
