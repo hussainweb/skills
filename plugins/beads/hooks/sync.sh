@@ -39,8 +39,16 @@ if [ -z "$dir" ] || [ ! -d "$dir" ] || ! cd "$dir"; then
 fi
 
 root=$(git rev-parse --show-toplevel 2>/dev/null || printf '.')
+# Only an embedded database lags its remote. On a central Dolt server
+# (dolt_mode "server") every write is already there, and a pull would run
+# inside the server against its own remote. bd context reads only the config
+# files, so this check answers even when the server is down. A bd that predates
+# dolt_mode prints none, and was embedded.
 if [ -d "$root/.beads" ] && command -v bd >/dev/null 2>&1; then
-  (cd "$root" && bd dolt pull --quiet >/dev/null 2>&1) || true
+  mode=$(cd "$root" && bd context --json 2>/dev/null | grep -o '"dolt_mode": *"[a-z-]*"' | sed 's/.*"\([a-z-]*\)"$/\1/')
+  if [ -z "$mode" ] || [ "$mode" = embedded ]; then
+    (cd "$root" && bd dolt pull --quiet >/dev/null 2>&1) || true
+  fi
 fi
 
 printf '{}\n'

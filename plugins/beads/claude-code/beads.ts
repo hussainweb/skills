@@ -29,6 +29,39 @@ export const countMemories = (stdout: string): number | undefined => {
   }
 }
 
+export type Storage = { mode: 'embedded' } | { mode: 'server'; server: string } | { mode: 'other' }
+
+// How the workspace stores its beads, from `bd context --json`, which reads the
+// config files without opening the database, so it answers even when a central
+// server is down. A context without `dolt_mode` comes from a bd that predates
+// the modes and was embedded.
+export const parseStorage = (stdout: string): Storage | undefined => {
+  try {
+    const context: unknown = JSON.parse(stdout)
+
+    if (context === null || typeof context !== 'object' || 'error' in context) {
+      return undefined
+    }
+
+    const { dolt_mode: mode, server_host: host, server_port: port } = context as {
+      dolt_mode?: unknown
+      server_host?: unknown
+      server_port?: unknown
+    }
+
+    if (mode === undefined || mode === 'embedded') return { mode: 'embedded' }
+    if (mode === 'server') {
+      const server = typeof host === 'string' ? host : 'server'
+
+      return { mode: 'server', server: typeof port === 'number' ? `${server}:${port}` : server }
+    }
+
+    return { mode: 'other' }
+  } catch {
+    return undefined
+  }
+}
+
 // A rough token count for text, at about four characters a token: close
 // enough to tell a lean `bd prime` from one that crowds the context.
 export const estimateTokens = (text: string): number => Math.round(text.length / 4)

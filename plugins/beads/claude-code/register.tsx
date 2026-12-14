@@ -10,10 +10,12 @@ import type {
 import type { BeadsState } from './types'
 import {
   type Bead,
+  type Storage,
   countMemories,
   estimateTokens,
   formatTokens,
   parseBeads,
+  parseStorage,
   summariseBeads,
 } from './beads'
 
@@ -61,30 +63,49 @@ const primeTokens = async ($: EngineInterface): Promise<number | undefined> => {
   return ran?.exitCode === 0 && ran.stdout.length > 0 ? estimateTokens(ran.stdout) : undefined
 }
 
+const storage = async ($: EngineInterface): Promise<Storage | undefined> => {
+  const ran = await run($, ['bd', 'context', '--json'], { timeoutMs: 10_000 })
+
+  return ran?.exitCode === 0 ? parseStorage(ran.stdout) : undefined
+}
+
+// Only an embedded database lags its remote. On a central server every write is
+// already there, and a pull would run inside the server against its own remote.
 const pullBeads = async ($: EngineInterface): Promise<void> => {
+  if ((await storage($))?.mode !== 'embedded') return
+
   await run($, ['bd', 'dolt', 'pull', '--quiet'], { timeoutMs: 10_000 })
 }
 
 // bd takes a few tenths of a second per call, so this is never waited on.
 const refreshBeads = async ($: EngineInterface) => {
-  const [inProgress, ready, deferred, memories, prime] = await Promise.all([
+  const [inProgress, ready, deferred, memories, prime, store] = await Promise.all([
     bd($, ['list', '--status', 'in_progress']),
     bd($, ['ready', '--limit', '0']),
     bd($, ['list', '--deferred']),
     memoryCount($),
     primeTokens($),
+    storage($),
   ])
-  const next: BeadsState | null =
-    inProgress === undefined || ready === undefined
+  const server = store?.mode === 'server' ? store.server : undefined
+  const isReachable = inProgress !== undefined && ready !== undefined
+  // A central repo whose server is down still gets a row, saying so; an
+  // embedded one that fails is not a beads workspace, and gets none.
+  const next: BeadsState | null = !isReachable
+    ? server === undefined
       ? null
-      : summariseBeads(
+      : { others: 0, ready: 0, due: 0, central: { server, isReachable: false } }
+    : {
+        ...summariseBeads(
           inProgress,
           ready.length,
           deferred ?? [],
           await $.clock.now(),
           memories,
           prime,
-        )
+        ),
+        ...(server === undefined ? {} : { central: { server, isReachable: true } }),
+      }
 
   await update($, beads, prev => (same(prev, next) ? (prev ?? null) : next))
 }
@@ -152,7 +173,13 @@ export const register: Register = on => {
 
     const { Box, Text } = $.ui.resolve(e)
 
-    const row = (
+    const row = b.central?.isReachable === false ? (
+      <Box key="band:30:beads">
+        <Text wrap="truncate" color="yellow">
+          beads server {b.central.server} unreachable
+        </Text>
+      </Box>
+    ) : (
       <Box key="band:30:beads">
         <Text wrap="truncate">
           {b.latest === undefined ? null : (
@@ -174,6 +201,7 @@ export const register: Register = on => {
           {b.primeTokens === undefined ? null : (
             <Text dimColor> · prime ~{formatTokens(b.primeTokens)} tokens</Text>
           )}
+          {b.central === undefined ? null : <Text dimColor> · central</Text>}
         </Text>
       </Box>
     )
