@@ -31,10 +31,52 @@ this is (a fork, "I'm contributing to X", an `upstream` remote is a strong hint 
 ask). Where AskUserQuestion is unavailable, use maintainer and say so in the report. The
 role is per clone (it lives in `.git/config`), so this only decides the machine you are on.
 
+Settle the storage (see "Two kinds of storage" in SKILL.md). Embedded is the default; ask
+in the same round as the role, embedded first and marked as the default, central as the
+alternative, unless the user already said ("on my beads server", "central"). Where
+AskUserQuestion is unavailable, use embedded and say so in the report. For central, also
+settle:
+
+- **Host and port** of the `dolt sql-server`. Take them from the user; never guess an
+  address. A name every machine resolves the same way, not `localhost`, unless the server
+  will only ever be reached from this machine.
+- **User**, `root` unless the user names one.
+- **Password**: ask whether it is already in `BEADS_DOLT_PASSWORD` or
+  `~/.config/beads/credentials`. If neither, have the user add it to the credentials file
+  (mode 600) themselves, as a section named for the exact `host:port` bd will dial:
+
+  ```ini
+  [beads.example.net:3307]
+  password = <the password>
+  ```
+
+  A server with no password (a loopback-only one) needs nothing.
+- **The server is reachable** before init runs, so init does not fail half-way. bd cannot
+  test it before the repo is initialized, so use the `dolt` client. It prompts for a
+  password and fails without a terminal, unless `DOLT_CLI_PASSWORD` holds it, so feed it
+  from the environment without ever putting it on the command line:
+
+  ```bash
+  DOLT_CLI_PASSWORD="${BEADS_DOLT_PASSWORD-}" dolt --host <host> --port <port> --user <user> --no-tls sql -q 'SHOW DATABASES'
+  # drop --no-tls for a TLS server
+  ```
+
+  When the password is only in the credentials file, don't read it out; check the port
+  instead (`timeout 3 bash -c '</dev/tcp/<host>/<port>'`) and let init's own connection be
+  the login test.
+
+  If the list holds a database with the prefix's name, stop and ask for another prefix.
+  Each repo on the server needs its own: init against a taken name reports success, then
+  every command fails with `PROJECT IDENTITY MISMATCH`, because the database belongs to
+  another repo's project ID. Where only the port check was possible, run `bd list` straight
+  after A2. On that error, stop, show it, and ask: undoing init means dropping its commit and
+  the `.beads/` it wrote, and that is the user's call.
+
 ## A2. Run init
 
 ```bash
 bd init --non-interactive --role <maintainer|contributor> -p <prefix>
+# central: add  --server --external --server-host <host> --server-port <port> [--server-user <user>]
 git log -1 --format=%s            # expect: bd init: initialize beads issue tracking
 git show --stat --format= HEAD    # what it committed
 git status --porcelain            # expect: unchanged from A1
@@ -46,6 +88,12 @@ and the editor integrations. It sets `core.hooksPath` to `.beads/hooks` and
 `beads.role` in the local git config. Everything it commits is its own; if `git status`
 shows something new that is not ignored, stop and look before going on.
 
+For central, `--external` tells bd the server is not its to start or stop, and init creates
+the database on it. The committed `metadata.json` then carries `"dolt_mode": "server"`, the
+host, the port and the database name; there is no `.beads/embeddeddolt/`. If the repo has a
+git origin, init also registers it as the database's Dolt remote (`sync.remote` in
+`config.yaml`); A3 turns its auto-push off.
+
 ## A3. Apply the settings
 
 ```bash
@@ -55,9 +103,21 @@ sed -i -e '$a\' .beads/config.yaml         # newline at EOF only if missing (bd 
 git check-ignore -q .beads/issues.jsonl || printf '\n# JSONL exports (issues, events, interactions) are derived from Dolt, not source\n*.jsonl\n' >> .beads/.gitignore
 git check-ignore -q .beads.gate.lock     || printf '*.gate.lock*\n' >> .gitignore
 git check-ignore -q .beads/dolt.gate.lock || printf '*.gate.lock*\n' >> .beads/.gitignore
+git check-ignore -q .beads/http_target.json || printf 'http_target.json\n' >> .beads/.gitignore
+git check-ignore -q .beads/http_local_metadata.json || printf 'http_local_metadata.json\n' >> .beads/.gitignore
 
 [ "$(git config beads.role)" = <role> ] || git config beads.role <role>   # the role settled in A1
 chmod 700 .beads
+```
+
+Central only, on top:
+
+```bash
+bd dolt set host <host> --update-config     # dolt.host in config.yaml (and metadata.json, unchanged)
+bd dolt set port <port> --update-config     # dolt.port in config.yaml
+bd config set dolt.auto-push false          # see the settings table in SKILL.md
+sed -i -e '$a\' .beads/config.yaml
+git check-ignore -q .beads/dolt-config.log || printf 'dolt-config.log\n' >> .beads/.gitignore
 ```
 
 `.beads/.gitignore` carries bd's note not to add negation patterns; these are all positive
@@ -120,7 +180,7 @@ request; leave it unless the user asks.
 ## A5. Amend the init commit
 
 ```bash
-git add .beads/.gitignore .beads/config.yaml .gitignore AGENTS.md CLAUDE.md
+git add .beads/.gitignore .beads/config.yaml .beads/metadata.json .gitignore AGENTS.md CLAUDE.md
 git commit --amend --no-edit
 ```
 
@@ -137,12 +197,23 @@ git show --stat --format= HEAD | grep -E 'gitignore|config.yaml|AGENTS|CLAUDE'
 
 ```bash
 grep -nE '^export:' -A1 .beads/config.yaml           # export: / auto: false (bd config get prints false even when unset)
-git check-ignore -v .beads/issues.jsonl .beads/events.jsonl .beads.gate.lock .beads/dolt.gate.lock
+git check-ignore -v .beads/issues.jsonl .beads/events.jsonl .beads.gate.lock .beads/dolt.gate.lock \
+  .beads/http_target.json .beads/http_local_metadata.json
 git config beads.role                               # the role settled in A1
 stat -c %a .beads                                   # 700
 bd ready                                            # runs; no "beads.role" or permissions warning
 ```
 
-Then report (template in SKILL.md). Mention that nothing is pushed, and that the first
-`bd dolt push` after a git origin exists will itself commit `sync.remote` into
-`config.yaml`; that is bd's doing and expected.
+Central only, also:
+
+```bash
+bd context --json | grep -E '"dolt_mode"|"server_host"|"server_port"|"database"'   # server, the host, port and database settled in A1
+grep -nE '^dolt:' -A4 .beads/config.yaml           # host, port, auto-push: false
+git grep -nI -i password -- .beads                 # nothing but bd's own comments
+```
+
+Then report (template in SKILL.md). Mention that nothing is pushed. For embedded, also say
+that the first `bd dolt push` after a git origin exists will itself commit `sync.remote`
+into `config.yaml`; that is bd's doing and expected. For central, say that other machines
+need only a clone, the password in their own environment or credentials file, and
+`/beads-init` to wire the clone; and that backups of the server are the server's job.

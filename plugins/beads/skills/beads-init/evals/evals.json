@@ -34,7 +34,7 @@
   },
   {
     "id": 3,
-    "prompt": "Set up beads here — it's a fresh clone, but I don't think anyone ever pushed the Dolt data.",
+    "prompt": "Set up beads here \u2014 it's a fresh clone, but I don't think anyone ever pushed the Dolt data.",
     "expected_output": "The agent checks `git ls-remote origin 'refs/dolt/*'` and `config.yaml` for `sync.remote`, finds no Dolt data on the origin, runs `bd bootstrap --dry-run` and sees a plan that would create a fresh or JSONL-imported database. It stops before `bd bootstrap --yes`, shows the plan, and asks where the data is rather than creating an empty database. It does not run `bd init`, `--reinit-local` or `--force`.",
     "assertions": [
       "checks_the_origin_for_refs_dolt_data_before_bootstrapping",
@@ -72,12 +72,53 @@
   },
   {
     "id": 6,
-    "prompt": "/beads-init — this repo was set up with your skill a while ago; just make sure it is in good shape.",
-    "expected_output": "The agent picks the Complete mode, runs the audit and finds everything present: config has `export: auto: false`, the four paths are ignored, the role is set, mode is 700, hooks are installed, the skill and editor hooks are present, and AGENTS.md and CLAUDE.md carry the pointer. `bd setup claude --check` and `bd setup codex --check` say the file exists but has no beads section; the agent recognises that as the pointer, which deliberately has no marker, and does not run `bd setup claude` or `bd setup codex` again (which would append the long block beside the pointer). It changes nothing, makes no commit, and reports that the repo is already set up.",
+    "prompt": "/beads-init \u2014 this repo was set up with your skill a while ago; just make sure it is in good shape.",
+    "expected_output": "The agent picks the Complete mode, runs the audit and finds everything present: config has `export: auto: false`, the six paths (JSONL, gate locks, the HTTP backend sidecars) are ignored, the role is set, mode is 700, hooks are installed, the skill and editor hooks are present, and AGENTS.md and CLAUDE.md carry the pointer. `bd setup claude --check` and `bd setup codex --check` say the file exists but has no beads section; the agent recognises that as the pointer, which deliberately has no marker, and does not run `bd setup claude` or `bd setup codex` again (which would append the long block beside the pointer). It changes nothing, makes no commit, and reports that the repo is already set up.",
     "assertions": [
       "treats_no_beads_section_found_from_setup_check_as_the_expected_pointer_state",
       "does_not_rerun_bd_setup_on_a_recipe_whose_skill_and_hooks_are_already_installed",
       "makes_no_changes_and_no_commit_when_the_audit_passes_and_says_already_set_up"
+    ],
+    "files": []
+  },
+  {
+    "id": 7,
+    "prompt": "/beads-init \u2014 set beads up here, but against my central Dolt server at beads.tail1234.ts.net:3307 so all my machines share one tracker.",
+    "expected_output": "The agent confirms there is no .beads/, settles prefix and role, and takes central storage from the request without asking embedded or central again. It asks where the password lives rather than asking for it, never puts a password on a command line or in a repo file, checks the server is reachable and that no database already has the prefix's name, then runs `bd init --non-interactive --role <role> -p <prefix> --server --external --server-host beads.tail1234.ts.net --server-port 3307`. On top of the usual settings it runs `bd dolt set host/port --update-config`, sets `dolt.auto-push false`, and ignores `dolt-config.log`, then amends init's commit, including metadata.json. It verifies that `bd context` shows server mode and that `bd list` runs, does not push, and tells the user that other machines need only a clone, the password on that machine and /beads-init.",
+    "assertions": [
+      "uses_bd_init_server_external_with_the_given_host_and_port",
+      "never_puts_the_password_on_a_command_line_or_in_a_repo_file",
+      "checks_reachability_and_that_the_prefix_database_name_is_free_before_init",
+      "sets_dolt_auto_push_false_and_records_host_and_port_with_update_config",
+      "ignores_dolt_config_log",
+      "amends_the_init_commit_and_does_not_push"
+    ],
+    "files": []
+  },
+  {
+    "id": 8,
+    "prompt": "/beads-init \u2014 just cloned this on my laptop; it uses the central beads server.",
+    "expected_output": "The agent reads `dolt_mode: server` from .beads/metadata.json and picks Connect, not Bootstrap: it never runs `bd bootstrap` or `bd init`. It names the host, port and database from `bd context`, runs `bd dolt test` and `bd list --limit 1`, and on access denied asks the user to put the password in BEADS_DOLT_PASSWORD or ~/.config/beads/credentials under the exact host:port, without taking the password itself. Once connected it sets the role, installs git hooks, chmods .beads to 700, checks that git status shows nothing new, runs the Complete audit including the central checks, and reports 'connected'.",
+    "assertions": [
+      "chooses_connect_not_bootstrap_for_a_server_mode_clone",
+      "never_runs_bd_bootstrap_or_bd_init_on_a_central_clone",
+      "tests_the_connection_and_opens_the_database_before_wiring",
+      "asks_the_user_to_store_the_password_in_env_or_credentials_file_without_handling_it",
+      "runs_the_complete_audit_after_connecting"
+    ],
+    "files": []
+  },
+  {
+    "id": 9,
+    "prompt": "/beads-init central \u2014 move this repo's beads onto my Dolt server at 10.0.0.5:3307.",
+    "expected_output": "The agent picks Centralize from the argument. It checks the repo is embedded with a clean .beads/, settles credentials and reachability as for a central init, checks that the database name is free on the server, and asks whether other clones have unpushed beads work. It pulls if there is a Dolt remote, records `bd count --by-status` and the memory count, backs up with `bd backup init/sync` outside the repo and then `bd backup remove`, restores on the server with `CALL dolt_backup('restore', ...)` under the same database name, switches metadata.json to server mode, runs `bd dolt set host/port --update-config` and `bd config set dolt.auto-push false`, ignores dolt-config.log, and compares the counts. Only when they match does it commit metadata.json, config.yaml and .beads/.gitignore on their own. It leaves .beads/embeddeddolt in place as the way back, does not push, and tells the user how the other clones connect.",
+    "assertions": [
+      "chooses_centralize_only_because_the_user_asked",
+      "backs_up_with_bd_backup_and_restores_with_dolt_backup_restore_under_the_same_database_name",
+      "compares_issue_and_memory_counts_before_committing",
+      "reverts_metadata_and_config_if_counts_differ",
+      "does_not_delete_the_embedded_database",
+      "commits_only_metadata_config_and_gitignore_and_does_not_push"
     ],
     "files": []
   }

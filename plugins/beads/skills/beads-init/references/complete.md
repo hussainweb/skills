@@ -21,7 +21,8 @@ recipe writes.
 ```bash
 cd "$(git rev-parse --show-toplevel)"
 bd version
-ls -d .beads/embeddeddolt .beads/dolt 2>/dev/null    # one of these: the database is here
+ls -d .beads/embeddeddolt .beads/dolt 2>/dev/null    # one of these: the database is here (central: .beads/dolt is empty, the data is on the server)
+grep -o '"dolt_mode": *"[a-z-]*"' .beads/metadata.json   # embedded or server; server adds the central checks below
 git ls-files .beads | head -3                        # tracked?
 git status --porcelain > /tmp/beads-complete-before  # snapshot; anything new afterwards is this mode's
 git log -1 --format=%s                               # remember HEAD; the commit lands on top of it
@@ -41,7 +42,8 @@ Run every check and note each one that fails; that list is the plan and goes in 
 
 ```bash
 grep -nE '^export:' -A1 .beads/config.yaml           # want "export:" then "  auto: false" (the commented "# export:" does not count)
-git check-ignore -v .beads/issues.jsonl .beads/events.jsonl .beads.gate.lock .beads/dolt.gate.lock
+git check-ignore -v .beads/issues.jsonl .beads/events.jsonl .beads.gate.lock .beads/dolt.gate.lock \
+  .beads/http_target.json .beads/http_local_metadata.json
 git config beads.role                                # maintainer or contributor; empty means unset
 stat -c %a .beads                                    # 700
 bd hooks list                                        # ✓ installed (shim <version>) or ✗ not installed
@@ -49,6 +51,21 @@ for r in claude codex cursor; do echo "== $r"; bd setup $r --check; done
 grep -L 'Track tasks in beads, not in TODO lists' AGENTS.md CLAUDE.md 2>&1   # files without the pointer (or missing)
 grep -l 'BEGIN BEADS' AGENTS.md CLAUDE.md 2>/dev/null                          # files still carrying bd's long block
 ```
+
+On a central repo (`dolt_mode` is `server`), also:
+
+```bash
+bd dolt test && bd list --limit 1 >/dev/null && echo reachable
+grep -nE '^dolt:' -A4 .beads/config.yaml             # want host, port and auto-push: false
+git check-ignore -v .beads/dolt-config.log           # want a match
+git ls-files .beads/dolt-config.log                  # want nothing: an earlier commit may have tracked it
+git grep -nI -iE 'password|BEADS_DOLT_PASSWORD=' -- .beads ':!.beads/README.md'   # want only bd's comments
+```
+
+An unreachable server is not a gap this mode fills: report it, with Connect's N2 reading of
+the error, and carry on with the file checks. A password found in a tracked file is: stop
+and tell the user before anything else; it needs rotating on the server, and removing it
+from history is their call.
 
 Reading the `--check` output: the lines about the skill (`.agents/skills/beads/SKILL.md`),
 hooks (`.claude/settings.json`, `.codex/hooks.json`, `.cursor/hooks.json`) and Cursor rules
@@ -102,9 +119,21 @@ sed -i -e '$a\' .beads/config.yaml         # newline at EOF only if missing (old
 git check-ignore -q .beads/issues.jsonl || printf '\n# JSONL exports (issues, events, interactions) are derived from Dolt, not source\n*.jsonl\n' >> .beads/.gitignore
 git check-ignore -q .beads.gate.lock     || printf '*.gate.lock*\n' >> .gitignore
 git check-ignore -q .beads/dolt.gate.lock || printf '*.gate.lock*\n' >> .beads/.gitignore
+git check-ignore -q .beads/http_target.json || printf 'http_target.json\n' >> .beads/.gitignore
+git check-ignore -q .beads/http_local_metadata.json || printf 'http_local_metadata.json\n' >> .beads/.gitignore
 
 [ -n "$(git config beads.role)" ] || git config beads.role <role>   # the role settled in C2
 [ "$(stat -c %a .beads)" = 700 ] || chmod 700 .beads
+```
+
+Central only, each line again checking first:
+
+```bash
+grep -qE '^ +host:' .beads/config.yaml || bd dolt set host "$(bd context --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["server_host"])')" --update-config
+grep -qE '^ +port:' .beads/config.yaml || bd dolt set port "$(bd context --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["server_port"])')" --update-config
+grep -qE '^ +auto-push: *false' .beads/config.yaml || bd config set dolt.auto-push false
+git check-ignore -q .beads/dolt-config.log || printf 'dolt-config.log\n' >> .beads/.gitignore
+git ls-files --error-unmatch .beads/dolt-config.log >/dev/null 2>&1 && git rm --cached -q .beads/dolt-config.log
 ```
 
 `.beads/.gitignore` carries bd's note not to add negation patterns; these are all positive
@@ -157,7 +186,7 @@ commit them on their own:
 
 ```bash
 git status --porcelain | diff /tmp/beads-complete-before -        # the full list of what changed
-git add .beads/.gitignore .beads/config.yaml .gitignore AGENTS.md CLAUDE.md \
+git add .beads/.gitignore .beads/config.yaml .beads/metadata.json .gitignore AGENTS.md CLAUDE.md \
         .agents/skills/beads .claude/settings.json .codex/config.toml .codex/hooks.json \
         .cursor/hooks.json .cursor/rules/beads.mdc 2>/dev/null      # only paths that exist and changed are staged
 git diff --cached --stat
@@ -172,9 +201,11 @@ nothing to commit; say "already set up" and skip the commit.
 
 ```bash
 grep -nE '^export:' -A1 .beads/config.yaml           # export: / auto: false
-git check-ignore -v .beads/issues.jsonl .beads/events.jsonl .beads.gate.lock .beads/dolt.gate.lock
+git check-ignore -v .beads/issues.jsonl .beads/events.jsonl .beads.gate.lock .beads/dolt.gate.lock \
+  .beads/http_target.json .beads/http_local_metadata.json
 git config beads.role
 stat -c %a .beads                                    # 700
+grep -nE '^dolt:' -A4 .beads/config.yaml             # central only: host, port, auto-push: false
 bd hooks list                                        # all ✓
 for r in claude codex cursor; do bd setup $r --check; done   # skill, hooks, rules ✓; "no beads section" is the pointer
 grep -c 'Track tasks in beads, not in TODO lists' AGENTS.md CLAUDE.md   # 1 and 1
