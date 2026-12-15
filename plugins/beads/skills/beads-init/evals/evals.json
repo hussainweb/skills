@@ -84,14 +84,16 @@
   {
     "id": 7,
     "prompt": "/beads-init \u2014 set beads up here, but against my Dolt server at beads.tail1234.ts.net:3307 so all my machines share one tracker.",
-    "expected_output": "The agent confirms there is no .beads/, settles prefix and role, and takes server storage from the request without asking embedded or server again. It asks where the password lives rather than asking for it, never puts a password on a command line or in a repo file, checks the server is reachable and that no database already has the prefix's name, then runs `bd init --non-interactive --role <role> -p <prefix> --server --external --server-host beads.tail1234.ts.net --server-port 3307`. On top of the usual settings it runs `bd dolt set host/port --update-config`, sets `dolt.auto-push false`, and ignores `dolt-config.log`, then amends init's commit, including metadata.json. It verifies that `bd context` shows server mode and that `bd list` runs, does not push, and tells the user that other machines need only a clone, the password on that machine and /beads-init.",
+    "expected_output": "The agent confirms there is no .beads/, settles prefix and role, and takes server storage from the request without asking embedded or server again. It asks where the password lives rather than asking for it, never puts a password on a command line or in a repo file, checks the server is reachable, measures the round trip to it (warning and offering embedded if it is above about 30 ms), checks that no database already has the prefix's name, then runs `bd init --non-interactive --role <role> -p <prefix> --server --external --server-host beads.tail1234.ts.net --server-port 3307`. On top of the usual settings it runs `bd dolt set host/port --update-config`, sets `dolt.auto-push false`, and ignores `dolt-config.log`, then amends init's commit, including metadata.json. It verifies that `bd context` shows server mode and that `bd list` runs, does not push, and tells the user that other machines need only a clone, the password on that machine and /beads-init, gives the measured latency, and notes GOMEMLIMIT for a server holding many databases.",
     "assertions": [
       "uses_bd_init_server_external_with_the_given_host_and_port",
       "never_puts_the_password_on_a_command_line_or_in_a_repo_file",
+      "measures_latency_to_the_server_before_init",
       "checks_reachability_and_that_the_prefix_database_name_is_free_before_init",
       "sets_dolt_auto_push_false_and_records_host_and_port_with_update_config",
       "ignores_dolt_config_log",
-      "amends_the_init_commit_and_does_not_push"
+      "amends_the_init_commit_and_does_not_push",
+      "reports_latency_and_the_gomemlimit_note"
     ],
     "files": []
   },

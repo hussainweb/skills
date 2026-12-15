@@ -71,6 +71,18 @@ settle:
   another repo's project ID. Where only the port check was possible, run `bd list` straight
   after A2. On that error, stop, show it, and ask: undoing init means dropping its commit and
   the `.beads/` it wrote, and that is the user's call.
+- **How far away the server is.** bd pays the network round trip once per SQL statement,
+  dozens of times per command, so latency decides whether server mode is usable. Measure it
+  from where the user works (`ping -c 5 <host>`; where ping is blocked, time the
+  reachability command above). Under about 10 ms (same LAN) it costs nothing noticeable.
+  Above about 30 ms, tell the user before going on: in reports against bd 1.3, `bd ready`
+  took 1.2 to 5 s and `bd update --claim` 3 to 11 s at 34 to 131 ms
+  ([#7517](https://github.com/gastownhall/beads/issues/7517)), and at about 80 ms under
+  heavy write load `bd create` failed with Dolt's serialization error 1213
+  ([#6117](https://github.com/gastownhall/beads/issues/6117)). Offer embedded instead, or
+  running bd on the Dolt host over SSH, and go on with server mode only if they still want
+  it. One measurement is from one place: if the user also works from farther away (a
+  laptop away from home), say the numbers above apply there.
 
 ## A2. Run init
 
@@ -216,4 +228,9 @@ Then report (template in SKILL.md). Mention that nothing is pushed. For embedded
 that the first `bd dolt push` after a git origin exists will itself commit `sync.remote`
 into `config.yaml`; that is bd's doing and expected. For server mode, say that other machines
 need only a clone, the password in their own environment or credentials file, and
-`/beads-init` to wire the clone; and that backups of the server are the server's job.
+`/beads-init` to wire the clone; and that backups of the server are the server's job. Also
+give the latency measured in A1, and that a server holding many beads databases should run
+with `GOMEMLIMIT` set (for example `GOMEMLIMIT=4GiB` in its service environment): Dolt's
+caches are per database, and without a limit the server's memory grows until something
+kills it ([#7287](https://github.com/gastownhall/beads/issues/7287)). Setting it is the
+user's job on their server; the skill does not touch the server.

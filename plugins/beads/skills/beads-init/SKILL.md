@@ -42,8 +42,11 @@ the same one.
   push or pull: every write lands on the server the moment it is made, and every clone,
   worktree and agent reads the same rows. A fresh clone needs no bootstrap; it connects with
   the host and port committed in `metadata.json`, and the password comes from the machine,
-  never from the repo. The costs: nothing works while the server is unreachable, and backing
-  it up is the server's job.
+  never from the repo. The costs: nothing works while the server is unreachable, backing
+  it up is the server's job, and every command pays the network round trip dozens of
+  times, so a server on the same LAN feels fine and one 30 ms or more away is slow (seconds
+  per command) and, under heavy write load, can fail writes. Initialize and Migrate measure it before
+  committing to server mode.
 
 The rest of this skill calls them **embedded** and **server**. bd has other server modes
 (`--shared-server`, `--proxied-server`) and an experimental HTTP backend (`bd connect`).
@@ -185,7 +188,8 @@ bd <version>, prefix <prefix> (initialize only), storage <embedded | server at h
 
 ### Not done
 - nothing pushed
-- server mode only: the server's backups are not this skill's job; say whether the user has one
+- server mode only: the server's backups and its GOMEMLIMIT are not this skill's job; say whether the user has them
+- server mode only (initialize, migrate): latency to the server, <n> ms from here
 - <prefix or role chosen without asking, --skip-agents not used, hooks skipped at the user's request, ...>
 ```
 
