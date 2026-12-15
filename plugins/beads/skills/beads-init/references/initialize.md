@@ -31,10 +31,10 @@ this is (a fork, "I'm contributing to X", an `upstream` remote is a strong hint 
 ask). Where AskUserQuestion is unavailable, use maintainer and say so in the report. The
 role is per clone (it lives in `.git/config`), so this only decides the machine you are on.
 
-Settle the storage (see "Two kinds of storage" in SKILL.md). Embedded is the default; ask
-in the same round as the role, embedded first and marked as the default, server as the
-alternative, unless the user already said ("on my beads server", "server"). Where
-AskUserQuestion is unavailable, use embedded and say so in the report. For server mode, also
+Settle the storage (see "Two kinds of storage" in SKILL.md). Use embedded, bd's own
+default, without asking. Use server mode only when the request asks for it ("on my beads
+server", "server", a host and port). In the report, say that embedded was used by default
+and that `/beads-init server` moves the repo to a Dolt server later. For server mode, also
 settle:
 
 - **Host and port** of the `dolt sql-server`. Take them from the user; never guess an

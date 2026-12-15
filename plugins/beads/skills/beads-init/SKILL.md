@@ -68,7 +68,7 @@ ls -d .beads/embeddeddolt 2>/dev/null                # embedded database present
 
 | `.beads/` | Tracked | `dolt_mode` | Embedded database | Mode |
 |---|---|---|---|---|
-| missing or empty | – | – | – | **Initialize**: read `references/initialize.md` and follow it. It asks embedded or server |
+| missing or empty | – | – | – | **Initialize**: read `references/initialize.md` and follow it. It uses embedded unless the request asks for a server |
 | present | yes | `embedded` or absent | no | **Bootstrap**: read `references/bootstrap.md` and follow it, then run the audit in `references/complete.md` |
 | present | yes | `server` | – | **Connect**: read `references/connect.md` and follow it, then run the audit in `references/complete.md`. Connect starts by testing the connection, so on a clone that already reaches the server it goes straight to the audit |
 | present | yes or no | `embedded` or absent | yes | **Complete**: read `references/complete.md` and follow it. This covers the repo that is fully set up (the audit passes and nothing changes) and the one that is only partly set up |
