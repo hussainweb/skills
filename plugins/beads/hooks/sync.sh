@@ -39,7 +39,7 @@ if [ -z "$dir" ] || [ ! -d "$dir" ] || ! cd "$dir"; then
 fi
 
 root=$(git rev-parse --show-toplevel 2>/dev/null || printf '.')
-# Only an embedded database lags its remote. On a central Dolt server
+# Only an embedded database lags its remote. On a Dolt server
 # (dolt_mode "server") every write is already there, and a pull would run
 # inside the server against its own remote. bd context reads only the config
 # files, so this check answers even when the server is down. A bd that predates

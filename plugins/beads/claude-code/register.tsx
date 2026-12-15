@@ -69,7 +69,7 @@ const storage = async ($: EngineInterface): Promise<Storage | undefined> => {
   return ran?.exitCode === 0 ? parseStorage(ran.stdout) : undefined
 }
 
-// Only an embedded database lags its remote. On a central server every write is
+// Only an embedded database lags its remote. On a Dolt server every write is
 // already there, and a pull would run inside the server against its own remote.
 const pullBeads = async ($: EngineInterface): Promise<void> => {
   if ((await storage($))?.mode !== 'embedded') return
@@ -87,14 +87,14 @@ const refreshBeads = async ($: EngineInterface) => {
     primeTokens($),
     storage($),
   ])
-  const server = store?.mode === 'server' ? store.server : undefined
+  const address = store?.mode === 'server' ? store.server : undefined
   const isReachable = inProgress !== undefined && ready !== undefined
-  // A central repo whose server is down still gets a row, saying so; an
+  // A server-mode repo whose server is down still gets a row, saying so; an
   // embedded one that fails is not a beads workspace, and gets none.
   const next: BeadsState | null = !isReachable
-    ? server === undefined
+    ? address === undefined
       ? null
-      : { others: 0, ready: 0, due: 0, central: { server, isReachable: false } }
+      : { others: 0, ready: 0, due: 0, server: { address, isReachable: false } }
     : {
         ...summariseBeads(
           inProgress,
@@ -104,7 +104,7 @@ const refreshBeads = async ($: EngineInterface) => {
           memories,
           prime,
         ),
-        ...(server === undefined ? {} : { central: { server, isReachable: true } }),
+        ...(address === undefined ? {} : { server: { address, isReachable: true } }),
       }
 
   await update($, beads, prev => (same(prev, next) ? (prev ?? null) : next))
@@ -173,10 +173,10 @@ export const register: Register = on => {
 
     const { Box, Text } = $.ui.resolve(e)
 
-    const row = b.central?.isReachable === false ? (
+    const row = b.server?.isReachable === false ? (
       <Box key="band:30:beads">
         <Text wrap="truncate" color="yellow">
-          beads server {b.central.server} unreachable
+          beads server {b.server.address} unreachable
         </Text>
       </Box>
     ) : (
@@ -201,7 +201,7 @@ export const register: Register = on => {
           {b.primeTokens === undefined ? null : (
             <Text dimColor> · prime ~{formatTokens(b.primeTokens)} tokens</Text>
           )}
-          {b.central === undefined ? null : <Text dimColor> · central</Text>}
+          {b.server === undefined ? null : <Text dimColor> · server</Text>}
         </Text>
       </Box>
     )

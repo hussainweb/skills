@@ -8,7 +8,7 @@
     {
       "name": "beads",
       "source": "./plugins/beads",
-      "description": "Beads issue tracking, embedded or on a central Dolt server: skills to set up, connect, centralize, orchestrate, hand off to and trim beads, and a Claude Code row showing the bead in progress, the ready count, deferred beads that are due, the memory count, the estimated size of `bd prime` and whether a central server is reachable"
+      "description": "Beads issue tracking, embedded or on a Dolt server: skills to set up, connect, migrate, orchestrate, hand off to and trim beads, and a Claude Code row showing the bead in progress, the ready count, deferred beads that are due, the memory count, the estimated size of `bd prime` and whether a Dolt server is reachable"
     },
     {
       "name": "git",

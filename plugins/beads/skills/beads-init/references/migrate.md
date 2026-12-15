@@ -1,8 +1,8 @@
 Read this from `beads-init/SKILL.md` when the user asks to move a repo that is embedded
-today onto a central Dolt server. The rules and the settings tables in SKILL.md apply
+today onto a Dolt server. The rules and the settings tables in SKILL.md apply
 throughout; the report template is there too.
 
-# Move an embedded repo to the central server
+# Move an embedded repo to the Dolt server
 
 The database moves whole, with its Dolt history and memories, as a Dolt backup: back up
 the embedded database, restore the backup on the server under the same database name, point
@@ -22,10 +22,10 @@ bd version
 bd context --json | grep -E '"dolt_mode"|"database"'   # embedded, and the database name, which is kept
 ls -d .beads/embeddeddolt                              # the database being moved
 git status --porcelain .beads                          # clean; stop and ask if not
-git status --porcelain > /tmp/beads-centralize-before
+git status --porcelain > /tmp/beads-migrate-before
 ```
 
-Settle host, port, user and password exactly as Initialize's A1 does for central, including
+Settle host, port, user and password exactly as Initialize's A1 does for server mode, including
 the reachability check. The database name is fixed (`dolt_database` in `metadata.json`); if
 the server already holds a database by that name, stop and ask. Two repos cannot share one.
 
@@ -102,9 +102,9 @@ puts the repo back on its embedded database, and show the user what differed.
 ```bash
 git diff -- .beads/metadata.json .beads/config.yaml .beads/.gitignore   # dolt_mode, host, port; dolt.host, dolt.port, auto-push; dolt-config.log
 git add .beads/metadata.json .beads/config.yaml .beads/.gitignore
-git commit -m "chore(beads): move the beads database to the central server" \
+git commit -m "chore(beads): move the beads database to the Dolt server" \
   -m "Issues, history and memories restored on <host>:<port> as <dolt_database>; every clone now reads and writes there."
-git status --porcelain | diff /tmp/beads-centralize-before -   # empty
+git status --porcelain | diff /tmp/beads-migrate-before -   # empty
 ```
 
 ## Z7. What stays behind
@@ -117,5 +117,5 @@ git status --porcelain | diff /tmp/beads-centralize-before -   # empty
 - Other clones: once they pull this commit, bd talks to the server. Each needs the password
   on its machine and `/beads-init`, which lands on Connect.
 
-Then run the audit in `references/complete.md` from C2 onwards, including its central
-checks, and report "centralized".
+Then run the audit in `references/complete.md` from C2 onwards, including its server-mode
+checks, and report "migrated".

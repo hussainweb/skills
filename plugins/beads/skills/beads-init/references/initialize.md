@@ -32,9 +32,9 @@ ask). Where AskUserQuestion is unavailable, use maintainer and say so in the rep
 role is per clone (it lives in `.git/config`), so this only decides the machine you are on.
 
 Settle the storage (see "Two kinds of storage" in SKILL.md). Embedded is the default; ask
-in the same round as the role, embedded first and marked as the default, central as the
-alternative, unless the user already said ("on my beads server", "central"). Where
-AskUserQuestion is unavailable, use embedded and say so in the report. For central, also
+in the same round as the role, embedded first and marked as the default, server as the
+alternative, unless the user already said ("on my beads server", "server"). Where
+AskUserQuestion is unavailable, use embedded and say so in the report. For server mode, also
 settle:
 
 - **Host and port** of the `dolt sql-server`. Take them from the user; never guess an
@@ -76,7 +76,7 @@ settle:
 
 ```bash
 bd init --non-interactive --role <maintainer|contributor> -p <prefix>
-# central: add  --server --external --server-host <host> --server-port <port> [--server-user <user>]
+# server: add  --server --external --server-host <host> --server-port <port> [--server-user <user>]
 git log -1 --format=%s            # expect: bd init: initialize beads issue tracking
 git show --stat --format= HEAD    # what it committed
 git status --porcelain            # expect: unchanged from A1
@@ -88,7 +88,7 @@ and the editor integrations. It sets `core.hooksPath` to `.beads/hooks` and
 `beads.role` in the local git config. Everything it commits is its own; if `git status`
 shows something new that is not ignored, stop and look before going on.
 
-For central, `--external` tells bd the server is not its to start or stop, and init creates
+For server mode, `--external` tells bd the server is not its to start or stop, and init creates
 the database on it. The committed `metadata.json` then carries `"dolt_mode": "server"`, the
 host, the port and the database name; there is no `.beads/embeddeddolt/`. If the repo has a
 git origin, init also registers it as the database's Dolt remote (`sync.remote` in
@@ -110,7 +110,7 @@ git check-ignore -q .beads/http_local_metadata.json || printf 'http_local_metada
 chmod 700 .beads
 ```
 
-Central only, on top:
+Server mode only, on top:
 
 ```bash
 bd dolt set host <host> --update-config     # dolt.host in config.yaml (and metadata.json, unchanged)
@@ -204,7 +204,7 @@ stat -c %a .beads                                   # 700
 bd ready                                            # runs; no "beads.role" or permissions warning
 ```
 
-Central only, also:
+Server mode only, also:
 
 ```bash
 bd context --json | grep -E '"dolt_mode"|"server_host"|"server_port"|"database"'   # server, the host, port and database settled in A1
@@ -214,6 +214,6 @@ git grep -nI -i password -- .beads                 # nothing but bd's own commen
 
 Then report (template in SKILL.md). Mention that nothing is pushed. For embedded, also say
 that the first `bd dolt push` after a git origin exists will itself commit `sync.remote`
-into `config.yaml`; that is bd's doing and expected. For central, say that other machines
+into `config.yaml`; that is bd's doing and expected. For server mode, say that other machines
 need only a clone, the password in their own environment or credentials file, and
 `/beads-init` to wire the clone; and that backups of the server are the server's job.

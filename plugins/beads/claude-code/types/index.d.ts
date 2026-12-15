@@ -7,9 +7,9 @@ export type BeadsState = {
   // injects, when bd could report them.
   memories?: number
   primeTokens?: number
-  // Set when the repo keeps its beads on a central Dolt server rather than in
+  // Set when the repo keeps its beads on a Dolt server rather than in
   // an embedded database: where it is, and whether the last refresh reached it.
-  central?: { server: string; isReachable: boolean }
+  server?: { address: string; isReachable: boolean }
 }
 
 declare module 'claude-code' {

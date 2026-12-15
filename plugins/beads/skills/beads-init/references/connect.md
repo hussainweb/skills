@@ -1,8 +1,8 @@
 Read this from `beads-init/SKILL.md` when `.beads/` is tracked and `metadata.json` says
-`"dolt_mode": "server"`: a clone of a repo whose issues live on a central Dolt server. The
+`"dolt_mode": "server"`: a clone of a repo whose issues live on a Dolt server. The
 rules and the settings tables in SKILL.md apply throughout; the report template is there too.
 
-# Connect a clone to the central server
+# Connect a clone to the Dolt server
 
 There is no database to clone. The committed `metadata.json` and `config.yaml` already say
 where the server is and which database is this repo's; a clone needs the password on this
@@ -67,5 +67,5 @@ as in Bootstrap's B4.
 
 ## N5. Audit the rest
 
-Run the audit in `references/complete.md` from C2 onwards, including its central checks. On
+Run the audit in `references/complete.md` from C2 onwards, including its server-mode checks. On
 a repo this skill set up it passes and changes nothing, and the report says "connected".

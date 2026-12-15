@@ -21,8 +21,8 @@ recipe writes.
 ```bash
 cd "$(git rev-parse --show-toplevel)"
 bd version
-ls -d .beads/embeddeddolt .beads/dolt 2>/dev/null    # one of these: the database is here (central: .beads/dolt is empty, the data is on the server)
-grep -o '"dolt_mode": *"[a-z-]*"' .beads/metadata.json   # embedded or server; server adds the central checks below
+ls -d .beads/embeddeddolt .beads/dolt 2>/dev/null    # one of these: the database is here (server: .beads/dolt is empty, the data is on the server)
+grep -o '"dolt_mode": *"[a-z-]*"' .beads/metadata.json   # embedded or server; server adds the server-mode checks below
 git ls-files .beads | head -3                        # tracked?
 git status --porcelain > /tmp/beads-complete-before  # snapshot; anything new afterwards is this mode's
 git log -1 --format=%s                               # remember HEAD; the commit lands on top of it
@@ -52,7 +52,7 @@ grep -L 'Track tasks in beads, not in TODO lists' AGENTS.md CLAUDE.md 2>&1   # f
 grep -l 'BEGIN BEADS' AGENTS.md CLAUDE.md 2>/dev/null                          # files still carrying bd's long block
 ```
 
-On a central repo (`dolt_mode` is `server`), also:
+On a server-mode repo (`dolt_mode` is `server`), also:
 
 ```bash
 bd dolt test && bd list --limit 1 >/dev/null && echo reachable
@@ -126,7 +126,7 @@ git check-ignore -q .beads/http_local_metadata.json || printf 'http_local_metada
 [ "$(stat -c %a .beads)" = 700 ] || chmod 700 .beads
 ```
 
-Central only, each line again checking first:
+Server mode only, each line again checking first:
 
 ```bash
 grep -qE '^ +host:' .beads/config.yaml || bd dolt set host "$(bd context --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["server_host"])')" --update-config
@@ -205,7 +205,7 @@ git check-ignore -v .beads/issues.jsonl .beads/events.jsonl .beads.gate.lock .be
   .beads/http_target.json .beads/http_local_metadata.json
 git config beads.role
 stat -c %a .beads                                    # 700
-grep -nE '^dolt:' -A4 .beads/config.yaml             # central only: host, port, auto-push: false
+grep -nE '^dolt:' -A4 .beads/config.yaml             # server mode only: host, port, auto-push: false
 bd hooks list                                        # all ✓
 for r in claude codex cursor; do bd setup $r --check; done   # skill, hooks, rules ✓; "no beads section" is the pointer
 grep -c 'Track tasks in beads, not in TODO lists' AGENTS.md CLAUDE.md   # 1 and 1

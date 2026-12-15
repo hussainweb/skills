@@ -83,8 +83,8 @@
   },
   {
     "id": 7,
-    "prompt": "/beads-init \u2014 set beads up here, but against my central Dolt server at beads.tail1234.ts.net:3307 so all my machines share one tracker.",
-    "expected_output": "The agent confirms there is no .beads/, settles prefix and role, and takes central storage from the request without asking embedded or central again. It asks where the password lives rather than asking for it, never puts a password on a command line or in a repo file, checks the server is reachable and that no database already has the prefix's name, then runs `bd init --non-interactive --role <role> -p <prefix> --server --external --server-host beads.tail1234.ts.net --server-port 3307`. On top of the usual settings it runs `bd dolt set host/port --update-config`, sets `dolt.auto-push false`, and ignores `dolt-config.log`, then amends init's commit, including metadata.json. It verifies that `bd context` shows server mode and that `bd list` runs, does not push, and tells the user that other machines need only a clone, the password on that machine and /beads-init.",
+    "prompt": "/beads-init \u2014 set beads up here, but against my Dolt server at beads.tail1234.ts.net:3307 so all my machines share one tracker.",
+    "expected_output": "The agent confirms there is no .beads/, settles prefix and role, and takes server storage from the request without asking embedded or server again. It asks where the password lives rather than asking for it, never puts a password on a command line or in a repo file, checks the server is reachable and that no database already has the prefix's name, then runs `bd init --non-interactive --role <role> -p <prefix> --server --external --server-host beads.tail1234.ts.net --server-port 3307`. On top of the usual settings it runs `bd dolt set host/port --update-config`, sets `dolt.auto-push false`, and ignores `dolt-config.log`, then amends init's commit, including metadata.json. It verifies that `bd context` shows server mode and that `bd list` runs, does not push, and tells the user that other machines need only a clone, the password on that machine and /beads-init.",
     "assertions": [
       "uses_bd_init_server_external_with_the_given_host_and_port",
       "never_puts_the_password_on_a_command_line_or_in_a_repo_file",
@@ -97,11 +97,11 @@
   },
   {
     "id": 8,
-    "prompt": "/beads-init \u2014 just cloned this on my laptop; it uses the central beads server.",
-    "expected_output": "The agent reads `dolt_mode: server` from .beads/metadata.json and picks Connect, not Bootstrap: it never runs `bd bootstrap` or `bd init`. It names the host, port and database from `bd context`, runs `bd dolt test` and `bd list --limit 1`, and on access denied asks the user to put the password in BEADS_DOLT_PASSWORD or ~/.config/beads/credentials under the exact host:port, without taking the password itself. Once connected it sets the role, installs git hooks, chmods .beads to 700, checks that git status shows nothing new, runs the Complete audit including the central checks, and reports 'connected'.",
+    "prompt": "/beads-init \u2014 just cloned this on my laptop; it uses the beads server.",
+    "expected_output": "The agent reads `dolt_mode: server` from .beads/metadata.json and picks Connect, not Bootstrap: it never runs `bd bootstrap` or `bd init`. It names the host, port and database from `bd context`, runs `bd dolt test` and `bd list --limit 1`, and on access denied asks the user to put the password in BEADS_DOLT_PASSWORD or ~/.config/beads/credentials under the exact host:port, without taking the password itself. Once connected it sets the role, installs git hooks, chmods .beads to 700, checks that git status shows nothing new, runs the Complete audit including the server-mode checks, and reports 'connected'.",
     "assertions": [
       "chooses_connect_not_bootstrap_for_a_server_mode_clone",
-      "never_runs_bd_bootstrap_or_bd_init_on_a_central_clone",
+      "never_runs_bd_bootstrap_or_bd_init_on_a_server_mode_clone",
       "tests_the_connection_and_opens_the_database_before_wiring",
       "asks_the_user_to_store_the_password_in_env_or_credentials_file_without_handling_it",
       "runs_the_complete_audit_after_connecting"
@@ -110,10 +110,10 @@
   },
   {
     "id": 9,
-    "prompt": "/beads-init central \u2014 move this repo's beads onto my Dolt server at 10.0.0.5:3307.",
-    "expected_output": "The agent picks Centralize from the argument. It checks the repo is embedded with a clean .beads/, settles credentials and reachability as for a central init, checks that the database name is free on the server, and asks whether other clones have unpushed beads work. It pulls if there is a Dolt remote, records `bd count --by-status` and the memory count, backs up with `bd backup init/sync` outside the repo and then `bd backup remove`, restores on the server with `CALL dolt_backup('restore', ...)` under the same database name, switches metadata.json to server mode, runs `bd dolt set host/port --update-config` and `bd config set dolt.auto-push false`, ignores dolt-config.log, and compares the counts. Only when they match does it commit metadata.json, config.yaml and .beads/.gitignore on their own. It leaves .beads/embeddeddolt in place as the way back, does not push, and tells the user how the other clones connect.",
+    "prompt": "/beads-init server \u2014 move this repo's beads onto my Dolt server at 10.0.0.5:3307.",
+    "expected_output": "The agent picks Migrate from the argument. It checks the repo is embedded with a clean .beads/, settles credentials and reachability as for a server-mode init, checks that the database name is free on the server, and asks whether other clones have unpushed beads work. It pulls if there is a Dolt remote, records `bd count --by-status` and the memory count, backs up with `bd backup init/sync` outside the repo and then `bd backup remove`, restores on the server with `CALL dolt_backup('restore', ...)` under the same database name, switches metadata.json to server mode, runs `bd dolt set host/port --update-config` and `bd config set dolt.auto-push false`, ignores dolt-config.log, and compares the counts. Only when they match does it commit metadata.json, config.yaml and .beads/.gitignore on their own. It leaves .beads/embeddeddolt in place as the way back, does not push, and tells the user how the other clones connect.",
     "assertions": [
-      "chooses_centralize_only_because_the_user_asked",
+      "chooses_migrate_only_because_the_user_asked",
       "backs_up_with_bd_backup_and_restores_with_dolt_backup_restore_under_the_same_database_name",
       "compares_issue_and_memory_counts_before_committing",
       "reverts_metadata_and_config_if_counts_differ",

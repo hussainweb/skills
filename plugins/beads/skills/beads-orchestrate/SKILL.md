@@ -85,7 +85,7 @@ when you reach Phase 3 and Phase 4:
    read its sections on orchestrating agents and on the areas your beads touch (worktree dev
    environments, extra gates, measured budgets, files parallel lanes collide on).
 3. Pull before trusting a listing. If `bd context --json` shows `"dolt_mode": "server"`,
-   the beads live on a central server: every agent reads and writes it directly, so there
+   the beads live on a Dolt server: every agent reads and writes it directly, so there
    is nothing to pull, and agents never run `bd dolt pull` or `bd dolt push`. Otherwise, if
    `bd dolt remote list` shows a remote, run `bd dolt pull` now so `bd list` and `bd show`
    are not reading a lagging local database. Do not conclude a bead does not exist, or that

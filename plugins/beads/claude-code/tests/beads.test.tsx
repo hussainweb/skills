@@ -40,13 +40,13 @@ type World = {
   isMissing?: boolean
   // bd memories and bd prime fail while the rest works.
   isMemoryBroken?: boolean
-  // The repo keeps its beads on a central Dolt server, and whether it is up.
+  // The repo keeps its beads on a Dolt server, and whether it is up.
   // bd context reads only config files, so it answers either way.
-  central?: { isDown?: boolean }
+  server?: { isDown?: boolean }
 }
 
 const CONTEXT_EMBEDDED = { backend: 'dolt', dolt_mode: 'embedded', database: 'stele' }
-const CONTEXT_CENTRAL = {
+const CONTEXT_SERVER = {
   backend: 'dolt',
   dolt_mode: 'server',
   server_host: 'beads.example.net',
@@ -69,10 +69,10 @@ const engine = (on: On, world: World = {}) => {
     if (world.isMissing === true) throw new Error('bd: command not found')
     if (world.hasBeads !== true) return run(1, '')
     if (args.startsWith('bd context')) {
-      return run(0, JSON.stringify(world.central === undefined ? CONTEXT_EMBEDDED : CONTEXT_CENTRAL))
+      return run(0, JSON.stringify(world.server === undefined ? CONTEXT_EMBEDDED : CONTEXT_SERVER))
     }
     if (args.startsWith('bd dolt pull')) return run(0, '')
-    if (world.central?.isDown === true) return run(1, '')
+    if (world.server?.isDown === true) return run(1, '')
     if (args.startsWith('bd memories')) {
       return world.isMemoryBroken === true ? run(1, '{"error":"x"}') : run(0, JSON.stringify(MEMORIES))
     }
@@ -195,19 +195,19 @@ test('a subagent finishing does not query beads', async ($, on) => {
   expect(calls).toEqual([])
 })
 
-test('a central repo says so at the end of the row', async ($, on) => {
-  const { clock } = engine(on, { hasBeads: true, inProgress: [], central: {} })
+test('a server-mode repo says so at the end of the row', async ($, on) => {
+  const { clock } = engine(on, { hasBeads: true, inProgress: [], server: {} })
   await completeTurn($, clock)
 
   const ui = await mount($)
   expect((await ui.find({ key: 'band:30:beads' }))?.text).toBe(
-    '111 ready · 1 deferred due · 3 memories · prime ~3.3k tokens · central',
+    '111 ready · 1 deferred due · 3 memories · prime ~3.3k tokens · server',
   )
   await ui.unmount()
 })
 
-test('when the central server is down the row says which one, in yellow', async ($, on) => {
-  const { clock } = engine(on, { hasBeads: true, central: { isDown: true } })
+test('when the Dolt server is down the row says which one, in yellow', async ($, on) => {
+  const { clock } = engine(on, { hasBeads: true, server: { isDown: true } })
   await completeTurn($, clock)
 
   const ui = await mount($)
@@ -228,8 +228,8 @@ test('session start pulls an embedded database', async ($, on) => {
   expect(calls).toContain('bd dolt pull --quiet')
 })
 
-test('session start does not pull on a central server', async ($, on) => {
-  const { calls, clock } = engine(on, { hasBeads: true, central: {} })
+test('session start does not pull on a Dolt server', async ($, on) => {
+  const { calls, clock } = engine(on, { hasBeads: true, server: {} })
   await startSession($, clock)
 
   expect(calls.some(c => c.startsWith('bd dolt pull'))).toBe(false)
