@@ -7,20 +7,30 @@ import type {
   RenderElement,
 } from 'claude-code'
 
-import type { BeadsState } from './types'
+import type { BeadsState, CheckpointState } from './types'
 import {
   type Bead,
   type Storage,
+  CHECKPOINT_FLOOR_PERCENT,
+  CHECKPOINT_PROMPT,
+  countBdWrites,
   countMemories,
+  describeWrites,
   estimateTokens,
   formatTokens,
+  isNearAutoCompact,
   parseBeads,
   parseStorage,
   summariseBeads,
+  withBeadInstructions,
 } from './beads'
 
 // Events fill this and the band only reads it, so drawing runs no commands.
 const beads = atom({ plugin: 'beads', key: 'beads' } as const, null)
+
+const FRESH: CheckpointState = { phase: 'idle', writes: 0, isPrimeDue: false }
+
+const checkpoint = atom({ plugin: 'beads', key: 'checkpoint' } as const, FRESH)
 
 const TITLE_CHARS = 40
 
@@ -112,6 +122,65 @@ const refreshBeads = async ($: EngineInterface) => {
 
 const RUNS_BD = /(^|[\s;&|(])bd\s/
 
+// What `bd prime` prints, or undefined when it has nothing or cannot run.
+const prime = async ($: EngineInterface): Promise<string | undefined> => {
+  const ran = await run($, ['bd', 'prime'], { timeoutMs: 10_000 })
+
+  return ran?.exitCode === 0 && ran.stdout.trim() !== '' ? ran.stdout : undefined
+}
+
+// Queues the checkpoint's prompt. It starts its own turn once the session is
+// idle, labelled as the beads plugin's, never as words the user typed. The
+// call resolves as the prompt enters; a hook that refused it leaves no
+// checkpoint, and a /compact held for it goes through when typed again.
+const startCheckpoint = async ($: EngineInterface, why: string) => {
+  await update($, checkpoint, (prev): CheckpointState => ({ ...prev, phase: 'queued', writes: 0 }))
+  $.ui.toast(`Beads checkpoint: ${why}`)
+
+  const entered = await $.prompt.submit({ text: CHECKPOINT_PROMPT })
+
+  await update($, checkpoint, (prev): CheckpointState =>
+    entered.drop === undefined ? { ...prev, phase: 'running' } : { ...prev, phase: 'done', held: undefined },
+  )
+}
+
+// Whether the session is close enough to the user's own auto-compact point.
+// The plain usage call is free; the itemized one, which knows the point, is
+// asked for only once the window is well filled.
+const isCheckpointDue = async ($: EngineInterface, at: number): Promise<boolean> => {
+  const { context } = await $.session.usage()
+
+  if ((context.percent ?? 0) < CHECKPOINT_FLOOR_PERCENT) return false
+
+  const { breakdown } = (await $.session.usage({ breakdown: 'summary' })).context
+
+  return breakdown !== undefined && isNearAutoCompact(breakdown, at)
+}
+
+// Finishes a /compact held for the checkpoint, once the session is idle. The
+// compaction is the user's own, with their instructions, a turn later.
+const resumeHeldCompact = async ($: EngineInterface) => {
+  const c = await read($, checkpoint)
+
+  if (c.phase !== 'done' || c.held === undefined) return
+  if ((await $.session.info()).state?.status === 'busy') return
+
+  await update($, checkpoint, (prev): CheckpointState => ({ ...prev, held: undefined }))
+
+  // The plugin's own hooks don't hear its own call, so it adds what its
+  // session.compact hook would.
+  try {
+    const result = await $.session.compact({ instructions: withBeadInstructions(c.held.instructions) })
+
+    if (result.skip === undefined) {
+      await update($, checkpoint, (): CheckpointState => ({ ...FRESH, isPrimeDue: true }))
+    }
+  } catch {
+    // A turn started first: put it back for the next idle.
+    await update($, checkpoint, (prev): CheckpointState => ({ ...prev, held: c.held }))
+  }
+}
+
 // The band's rows, shared by the mods that draw in it. Each keys its row
 // `band:<rank>:<name>`, takes the rows the mods beneath it drew and puts its
 // own among them by rank, so the rows keep one order whichever mod the engine
@@ -136,7 +205,10 @@ const stack = (above: RenderElement, row: RenderElement): RenderElement[] => {
   return [...rows, ...beneath.filter(e => !keyOf(e).startsWith('band:'))]
 }
 
-export const register: Register = on => {
+export const register: Register = (on, options) => {
+  const isCheckpointOn = options.checkpoint !== false
+  const checkpointAt = typeof options.checkpointAt === 'number' ? options.checkpointAt : 85
+
   on('session.start', async ($, e, next) => {
     const result = await next(e)
     void pullBeads($).then(() => refreshBeads($))
@@ -149,6 +221,14 @@ export const register: Register = on => {
 
     if (RUNS_BD.test(e.command)) {
       void refreshBeads($)
+
+      const writes = countBdWrites(e.command)
+
+      if (writes > 0) {
+        await update($, checkpoint, prev =>
+          prev.phase === 'running' ? { ...prev, writes: prev.writes + writes } : prev,
+        )
+      }
     }
 
     return result
@@ -157,11 +237,96 @@ export const register: Register = on => {
   on('turn.complete', async ($, e, next) => {
     const result = await next(e)
 
-    if (e.agentId === undefined) {
-      void refreshBeads($)
+    if (e.agentId !== undefined) return result
+
+    void refreshBeads($)
+
+    const c = await read($, checkpoint)
+
+    if (c.phase === 'running') {
+      // An interrupted checkpoint is not run again, and a /compact held for
+      // it is not finished behind the user's back: they type it again.
+      const isAborted = e.reason !== 'answer'
+      const held = isAborted ? undefined : c.held
+
+      await update($, checkpoint, (prev): CheckpointState => ({ ...prev, phase: 'done', held }))
+      $.ui.toast(
+        isAborted
+          ? `Beads checkpoint stopped${c.held === undefined ? '' : '; run /compact again'}`
+          : `Beads checkpoint: ${describeWrites(c.writes)}${held === undefined ? '' : '; compacting'}`,
+      )
+      if (held !== undefined) void resumeHeldCompact($)
+    } else if (
+      isCheckpointOn &&
+      c.phase === 'idle' &&
+      e.reason === 'answer' &&
+      (await read($, beads)) !== null &&
+      (await isCheckpointDue($, checkpointAt))
+    ) {
+      void startCheckpoint($, 'near auto-compaction, recording this session in beads')
     }
 
     return result
+  })
+
+  on('session.state', async ($, e, next) => {
+    const result = await next(e)
+
+    if (e.status === 'idle') void resumeHeldCompact($)
+
+    return result
+  })
+
+  on('prompt.submit', async ($, e, next) => {
+    const c = await read($, checkpoint)
+
+    // After a compaction, the first prompt carries `bd prime`, so the
+    // conversation starts again from the tracker's state.
+    if (c.isPrimeDue && e.turnId === undefined) {
+      await update($, checkpoint, (prev): CheckpointState => ({ ...prev, isPrimeDue: false }))
+
+      const text = await prime($)
+
+      if (text !== undefined) return next({ ...e, context: [...(e.context ?? []), text] })
+    }
+
+    return next(e)
+  })
+
+  on('session.compact', async ($, e, next) => {
+    if (e.agentId !== undefined || e.trigger === 'precompute') return next(e)
+
+    const c = await read($, checkpoint)
+
+    // A /compact the user typed waits for the checkpoint, once. An automatic
+    // one never waits: the context may have no room left for another turn.
+    if (
+      isCheckpointOn &&
+      e.trigger === 'manual' &&
+      (c.phase === 'idle' || c.phase === 'queued' || c.phase === 'running') &&
+      (await read($, beads)) !== null
+    ) {
+      await update($, checkpoint, (prev): CheckpointState => ({ ...prev, held: { instructions: e.instructions } }))
+      if (c.phase === 'idle') void startCheckpoint($, 'recording this session in beads before /compact')
+
+      return {
+        skip: 'Beads checkpoint first: the beads plugin records this session in beads, then this /compact continues',
+      }
+    }
+
+    const result = await next({ ...e, instructions: withBeadInstructions(e.instructions) })
+
+    if (result.skip === undefined) {
+      await update($, checkpoint, (): CheckpointState => ({ ...FRESH, isPrimeDue: true }))
+    }
+
+    return result
+  })
+
+  on('session.end', async ($, e, next) => {
+    if (e.reason === 'clear') await update($, checkpoint, (): CheckpointState => FRESH)
+
+    return next(e)
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {

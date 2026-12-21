@@ -1,10 +1,26 @@
 {
   "name": "beads",
   "version": "0.2.0",
-  "description": "Beads issue tracking, embedded or on a Dolt server: skills to set up, connect, migrate, orchestrate, hand off to and trim beads, and a Claude Code row showing the bead in progress, the ready count, deferred beads that are due, the memory count, the estimated size of `bd prime` and whether a Dolt server is reachable",
+  "description": "Beads issue tracking, embedded or on a Dolt server: skills to set up, connect, migrate, orchestrate, hand off to and trim beads, and a Claude Code row showing the bead in progress, the ready count, deferred beads that are due, the memory count, the estimated size of `bd prime` and whether a Dolt server is reachable, and a checkpoint before compaction that records the conversation in beads",
   "author": {
     "name": "Hussain Abbas"
   },
   "hooks": "./claude-code/hooks.json",
-  "types": "./claude-code/types/index.d.ts"
+  "types": "./claude-code/types/index.d.ts",
+  "userConfig": {
+    "checkpoint": {
+      "type": "boolean",
+      "title": "Beads checkpoint before compaction",
+      "description": "Before a compaction, give the model one turn to record in beads what only the conversation knows: near your auto-compact point, or by holding a /compact you type until it has run. The plugin never starts a compaction itself.",
+      "default": true
+    },
+    "checkpointAt": {
+      "type": "number",
+      "title": "Checkpoint at (% of the auto-compact point)",
+      "description": "How full the context is, as a percentage of the point where auto-compaction runs, when the checkpoint starts. Has no effect with auto-compact off.",
+      "default": 85,
+      "min": 50,
+      "max": 99
+    }
+  }
 }
