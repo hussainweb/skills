@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "beads",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Beads issue tracking, embedded or on a Dolt server: skills to set up, connect, migrate, orchestrate, hand off to and trim beads, and a Claude Code row showing the bead in progress, the ready count, deferred beads that are due, the memory count, the estimated size of `bd prime` and whether a Dolt server is reachable, and a checkpoint before compaction that records the conversation in beads",
   "author": {
     "name": "Hussain Abbas"

@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "git",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Git workflow: the conventional-commits skill, and a Claude Code row showing the branch, changes, operation in progress, diff size, commits on the default branch and the branch's PR",
   "author": {
     "name": "Hussain Abbas"
