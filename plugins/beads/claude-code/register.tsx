@@ -13,6 +13,7 @@ import {
   type Storage,
   CHECKPOINT_FLOOR_PERCENT,
   CHECKPOINT_PROMPT,
+  IDLE_COMPACTION_MS,
   countBdWrites,
   countMemories,
   describeWrites,
@@ -28,7 +29,7 @@ import {
 // Events fill this and the band only reads it, so drawing runs no commands.
 const beads = atom({ plugin: 'beads', key: 'beads' } as const, null)
 
-const FRESH: CheckpointState = { phase: 'idle', writes: 0, isPrimeDue: false }
+const FRESH: CheckpointState = { phase: 'idle', isUpToDate: false, writes: 0, isPrimeDue: false }
 
 const checkpoint = atom({ plugin: 'beads', key: 'checkpoint' } as const, FRESH)
 
@@ -173,7 +174,7 @@ const resumeHeldCompact = async ($: EngineInterface) => {
     const result = await $.session.compact({ instructions: withBeadInstructions(c.held.instructions) })
 
     if (result.skip === undefined) {
-      await update($, checkpoint, (): CheckpointState => ({ ...FRESH, isPrimeDue: true }))
+      await update($, checkpoint, (prev): CheckpointState => ({ ...FRESH, isPrimeDue: true, lastTurnAt: prev.lastTurnAt }))
     }
   } catch {
     // A turn started first: put it back for the next idle.
@@ -235,21 +236,36 @@ export const register: Register = (on, options) => {
     void refreshBeads($)
 
     const c = await read($, checkpoint)
+    const now = await $.clock.now()
 
     if (c.phase === 'running') {
       // An interrupted checkpoint is not run again, and a /compact held for
-      // it is not finished behind the user's back: they type it again.
+      // it is not finished behind the user's back: they type it again, and it
+      // goes through, as the user turned the checkpoint down.
       const isAborted = e.reason !== 'answer'
       const held = isAborted ? undefined : c.held
 
-      await update($, checkpoint, (prev): CheckpointState => ({ ...prev, phase: 'done', held }))
+      await update($, checkpoint, (prev): CheckpointState => ({
+        ...prev,
+        phase: 'done',
+        isUpToDate: true,
+        held,
+        lastTurnAt: now,
+      }))
       $.ui.toast(
         isAborted
           ? `Beads checkpoint stopped${c.held === undefined ? '' : '; run /compact again'}`
           : `Beads checkpoint: ${describeWrites(c.writes)}${held === undefined ? '' : '; compacting'}`,
       )
       if (held !== undefined) void resumeHeldCompact($)
-    } else if (
+
+      return result
+    }
+
+    // Any other turn adds what beads may not have yet.
+    await update($, checkpoint, (prev): CheckpointState => ({ ...prev, isUpToDate: false, lastTurnAt: now }))
+
+    if (
       isCheckpointOn &&
       c.phase === 'idle' &&
       e.reason === 'answer' &&
@@ -287,30 +303,51 @@ export const register: Register = (on, options) => {
   })
 
   on('session.compact', async ($, e, next) => {
-    if (e.agentId !== undefined || e.trigger === 'precompute') return next(e)
+    if (e.agentId !== undefined) return next(e)
+
+    // A summary prepared ahead of time is kept for a later compaction, so it
+    // is told to keep bead IDs too; it replaces nothing yet.
+    if (e.trigger === 'precompute') {
+      return next({ ...e, instructions: withBeadInstructions(e.instructions) })
+    }
 
     const c = await read($, checkpoint)
+    const isPending = c.phase === 'queued' || c.phase === 'running'
+    const isHeld =
+      isCheckpointOn && (c.isUpToDate === false || isPending) && (await read($, beads)) !== null
 
-    // A /compact the user typed waits for the checkpoint, once. An automatic
-    // one never waits: the context may have no room left for another turn.
-    if (
-      isCheckpointOn &&
-      e.trigger === 'manual' &&
-      (c.phase === 'idle' || c.phase === 'queued' || c.phase === 'running') &&
-      (await read($, beads)) !== null
-    ) {
+    // A /compact the user typed waits for the checkpoint, then goes on.
+    if (isHeld && e.trigger === 'manual') {
       await update($, checkpoint, (prev): CheckpointState => ({ ...prev, held: { instructions: e.instructions } }))
-      if (c.phase === 'idle') void startCheckpoint($, 'recording this session in beads before /compact')
+      if (!isPending) void startCheckpoint($, 'recording this session in beads before /compact')
 
       return {
         skip: 'Beads checkpoint first: the beads plugin records this session in beads, then this /compact continues',
       }
     }
 
+    // An idle compaction waits too, and is not finished by the plugin: the
+    // checkpoint's turn warms the cache again, and Claude Code runs idle
+    // compaction again once it has been idle as long, finding beads up to
+    // date. One at the auto-compact point never waits: the context may have
+    // no room left for another turn.
+    if (
+      isHeld &&
+      e.trigger === 'auto' &&
+      c.lastTurnAt !== undefined &&
+      (await $.clock.now()) - c.lastTurnAt >= IDLE_COMPACTION_MS
+    ) {
+      if (!isPending) void startCheckpoint($, 'recording this session in beads before idle compaction')
+
+      return {
+        skip: 'Beads checkpoint first: the beads plugin records this session in beads; idle compaction runs again later',
+      }
+    }
+
     const result = await next({ ...e, instructions: withBeadInstructions(e.instructions) })
 
     if (result.skip === undefined) {
-      await update($, checkpoint, (): CheckpointState => ({ ...FRESH, isPrimeDue: true }))
+      await update($, checkpoint, (prev): CheckpointState => ({ ...FRESH, isPrimeDue: true, lastTurnAt: prev.lastTurnAt }))
     }
 
     return result

@@ -94,9 +94,16 @@ export const summariseBeads = (
 
 // The pre-compaction checkpoint. Before a compaction drops what only the
 // conversation knows, the plugin gives the model one turn to put it in beads.
-// It never compacts on its own: it runs ahead of the auto-compaction the
-// user's settings would start anyway, or holds a /compact the user typed for
-// that one turn and then finishes it.
+// It never compacts on its own. It runs ahead of the auto-compaction the
+// user's settings would start anyway; it holds a /compact the user typed for
+// that one turn, then finishes it; and it holds an idle compaction (the one
+// Claude Code runs about 54 minutes into an idle session, before the prompt
+// cache expires), whose own retry, once the cache has gone quiet again, goes
+// through.
+
+// An automatic compaction this long after the last turn is an idle one. One
+// at the auto-compact point comes during a turn or right after it.
+export const IDLE_COMPACTION_MS = 20 * 60_000
 
 // Below this share of the window a session is nowhere near compacting, so the
 // itemized usage, which costs a local estimate, is not asked for.

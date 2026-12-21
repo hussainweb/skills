@@ -11,7 +11,7 @@
     "checkpoint": {
       "type": "boolean",
       "title": "Beads checkpoint before compaction",
-      "description": "Before a compaction, give the model one turn to record in beads what only the conversation knows: near your auto-compact point, or by holding a /compact you type until it has run. The plugin never starts a compaction itself.",
+      "description": "Before a compaction, give the model one turn to record in beads what only the conversation knows: near your auto-compact point, by holding a /compact you type until it has run, and by holding the idle compaction Claude Code runs before the prompt cache expires, which runs again later. The plugin never starts a compaction itself.",
       "default": true
     },
     "checkpointAt": {

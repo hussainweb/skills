@@ -83,7 +83,9 @@ const engine = (on: On, world: World = {}) => {
   return { prompts, compactions, toasts, clock }
 }
 
-type Clock = { settle: () => Promise<void> }
+type Clock = { settle: () => Promise<void>; advance: (ms: number) => Promise<void> }
+
+const MINUTE = 60_000
 
 const completeTurn = async ($: Engine, clock: Clock, reason: 'answer' | 'aborted' = 'answer') => {
   await $.turn.complete({ answer: '', durationMs: 1, reason, isAborted: reason === 'aborted', turnId: 't' })
@@ -196,7 +198,7 @@ test('an interrupted checkpoint drops the held /compact, and the next one goes t
   expect(compactions).toEqual([{ trigger: 'manual', instructions: COMPACT_INSTRUCTIONS }])
 })
 
-test('an auto-compaction is never held, keeps bead IDs and brings bd prime back', async ($, on) => {
+test('an auto-compaction at the auto-compact point is never held, keeps bead IDs and brings bd prime back', async ($, on) => {
   const world: World = { hasBeads: true }
   const { prompts, compactions, clock } = engine(on, world)
   await warmUp($, clock, world)
@@ -205,11 +207,93 @@ test('an auto-compaction is never held, keeps bead IDs and brings bd prime back'
   await clock.settle()
 
   expect(result.skip).toBeUndefined()
+  expect(checkpointPrompts(prompts)).toHaveLength(0)
   expect(compactions).toEqual([{ trigger: 'auto', instructions: COMPACT_INSTRUCTIONS }])
 
   await typed($, 'carry on')
   await typed($, 'and then')
   expect(prompts.map(p => p.context)).toEqual([[PRIME], undefined])
+})
+
+const autoCompact = async ($: Engine, clock: Clock) => {
+  const result = await $.session.compact({ trigger: 'auto', messages: [SUMMARY] } as never)
+  await clock.settle()
+
+  return result
+}
+
+test('an idle compaction waits for the checkpoint, and its retry goes through', async ($, on) => {
+  const world: World = { hasBeads: true }
+  const { prompts, compactions, toasts, clock } = engine(on, world)
+  await warmUp($, clock, world)
+
+  // Claude Code compacts an idle session about 54 minutes in.
+  await clock.advance(54 * MINUTE)
+  const held = await autoCompact($, clock)
+  expect(held.skip).toMatch(/idle compaction runs again later$/)
+  expect(compactions).toEqual([])
+  expect(checkpointPrompts(prompts)).toHaveLength(1)
+
+  // The plugin does not compact once the checkpoint ends.
+  await bash($, 'bd note stele-zyi "resume note"')
+  await completeTurn($, clock)
+  expect(toasts).toContain('Beads checkpoint: 1 bd write')
+  expect(compactions).toEqual([])
+
+  // Idle compaction comes back once the session is idle as long again.
+  await clock.advance(54 * MINUTE)
+  const result = await autoCompact($, clock)
+  expect(result.skip).toBeUndefined()
+  expect(checkpointPrompts(prompts)).toHaveLength(1)
+  expect(compactions).toEqual([{ trigger: 'auto', instructions: COMPACT_INSTRUCTIONS }])
+})
+
+test('work after a checkpoint is checkpointed again before the next compaction', async ($, on) => {
+  const world: World = { hasBeads: true }
+  const { prompts, compactions, clock } = engine(on, world)
+  await warmUp($, clock, world)
+
+  await clock.advance(54 * MINUTE)
+  await autoCompact($, clock)
+  await completeTurn($, clock)
+
+  // The user comes back and works on, then steps away again.
+  await completeTurn($, clock)
+  await clock.advance(54 * MINUTE)
+  const held = await autoCompact($, clock)
+
+  expect(held.skip).toMatch(/^Beads checkpoint first/)
+  expect(checkpointPrompts(prompts)).toHaveLength(2)
+  expect(compactions).toEqual([])
+})
+
+test('a /compact right after a checkpoint goes straight through', async ($, on) => {
+  const world: World = { hasBeads: true }
+  const { prompts, compactions, clock } = engine(on, world)
+  await warmUp($, clock, world)
+
+  await clock.advance(54 * MINUTE)
+  await autoCompact($, clock)
+  await completeTurn($, clock)
+
+  const result = await typedCompact($, clock)
+  expect(result.skip).toBeUndefined()
+  expect(checkpointPrompts(prompts)).toHaveLength(1)
+  expect(compactions).toEqual([{ trigger: 'manual', instructions: COMPACT_INSTRUCTIONS }])
+})
+
+test('a summary prepared ahead of time keeps bead IDs and is never held', async ($, on) => {
+  const world: World = { hasBeads: true }
+  const { prompts, compactions, clock } = engine(on, world)
+  await warmUp($, clock, world)
+  await clock.advance(54 * MINUTE)
+
+  const result = await $.session.compact({ trigger: 'precompute', messages: [SUMMARY] } as never)
+  await clock.settle()
+
+  expect(result.skip).toBeUndefined()
+  expect(prompts).toEqual([])
+  expect(compactions).toEqual([{ trigger: 'precompute', instructions: COMPACT_INSTRUCTIONS }])
 })
 
 test('switched off, /compact goes straight through', { options: { checkpoint: false } }, async ($, on) => {
