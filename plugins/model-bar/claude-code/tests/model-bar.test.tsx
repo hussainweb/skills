@@ -16,8 +16,7 @@ const bandProps = (bodyColumns: number) => ({
   title: '',
 })
 
-// `beneath` is what the mods under this one drew: one plain row, or ranked band rows by key.
-const engine = (on: On, model: string, beneath?: string | string[]) => {
+const engine = (on: On, model: string) => {
   const switched: string[] = []
   const reads = { usage: 0, usagePanel: 0 }
   const current = { model }
@@ -50,29 +49,17 @@ const engine = (on: On, model: string, beneath?: string | string[]) => {
     return {}
   })
   on('turn.complete', () => ({ text: '' }))
-  // The engine draws nothing of its own in the band.
+  // The engine draws nothing of its own in a plugin's row, and stacks the
+  // band's rows in the order AbovePromptList hands down.
   on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
-    const { Box, Text } = $.ui.resolve(e)
+    const { Box } = $.ui.resolve(e)
 
-    if (Array.isArray(beneath)) {
-      return (
-        <Box key="band-rows" flexDirection="column">
-          {beneath.map(key => (
-            <Box key={key}>
-              <Text>{key}</Text>
-            </Box>
-          ))}
-        </Box>
-      )
-    }
+    return <Box />
+  })
+  on('ui.render', { component: 'AbovePromptList', plugin: '*' }, ($, e) => {
+    const { Box } = $.ui.resolve(e)
 
-    return beneath === undefined ? (
-      <Box />
-    ) : (
-      <Box key="beneath">
-        <Text>{beneath}</Text>
-      </Box>
-    )
+    return <Box flexDirection="column">{e.props.rows.map(r => r.tree)}</Box>
   })
 
   return { switched, reads, current }
@@ -314,27 +301,37 @@ test('every segment is a direct child of the row, never inside a fragment', asyn
   await ui.unmount()
 })
 
-test('its row sits above what the mods beneath drew', async ($, on) => {
-  mock.clock(on, { now: 0 })
-  engine(on, 'claude-opus-5-5', 'work row')
-  await completeTurn($)
+// Another plugin's row, as the band hands it down.
+const bandRow = (plugin: string, key: string) =>
+  ({ plugin, tree: { type: 'Box', props: { key }, children: [] } }) as never
 
-  const ui = await mount($, 'terminal', 140)
-  const root = (await ui.drawn()) as unknown as { children: { key?: string; props?: { key?: string } }[] }
-  const keys = root.children.map(child => child.props?.key ?? child.key)
+test('the band orders its rows by rank, whatever order they arrive in', async ($, on) => {
+  engine(on, 'claude-opus-5-5')
 
-  expect(keys).toEqual(['band:10:model', 'beneath'])
-  await ui.unmount()
-})
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({
+      plugin: 'model-bar',
+      surface,
+      component: 'AbovePromptList',
+      props: {
+        ...bandProps(140),
+        isCollapsed: false,
+        rows: [
+          bandRow('other', 'unranked'),
+          bandRow('beads', 'band:30:beads'),
+          bandRow('model-bar', 'band:10:model'),
+          bandRow('git', 'band:20:git'),
+        ],
+      } as never,
+    })
+    const root = (await ui.drawn()) as unknown as { children: { props?: { key?: string } }[] }
 
-test('its row takes its rank among the rows the mods beneath drew', async ($, on) => {
-  mock.clock(on, { now: 0 })
-  engine(on, 'claude-opus-5-5', ['band:20:git', 'band:30:beads'])
-  await completeTurn($)
-
-  const ui = await mount($, 'terminal', 140)
-  const root = (await ui.drawn()) as unknown as { children: { props?: { key?: string } }[] }
-
-  expect(root.children.map(child => child.props?.key)).toEqual(['band:10:model', 'band:20:git', 'band:30:beads'])
-  await ui.unmount()
+    expect(root.children.map(c => c.props?.key)).toEqual([
+      'band:10:model',
+      'band:20:git',
+      'band:30:beads',
+      'unranked',
+    ])
+    await ui.unmount()
+  }
 })

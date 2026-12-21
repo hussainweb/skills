@@ -87,20 +87,17 @@ const engine = (on: On, world: World = {}) => {
   on('turn.complete', () => ({ text: '' }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('tool.call', () => ({ isError: false, text: '' }) as never)
-  // What the mods beneath drew: model-bar's and git's rows, in a session.
+  // The engine draws nothing of its own in a plugin's row, and stacks the
+  // band's rows in the order AbovePromptList hands down.
   on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
-    const { Box, Text } = $.ui.resolve(e)
+    const { Box } = $.ui.resolve(e)
 
-    return (
-      <Box key="band-rows" flexDirection="column">
-        <Box key="band:10:model">
-          <Text>model row</Text>
-        </Box>
-        <Box key="band:20:git">
-          <Text>git row</Text>
-        </Box>
-      </Box>
-    )
+    return <Box key="nothing" />
+  })
+  on('ui.render', { component: 'AbovePromptList', plugin: '*' }, ($, e) => {
+    const { Box } = $.ui.resolve(e)
+
+    return <Box flexDirection="column">{e.props.rows.map(r => r.tree)}</Box>
   })
 
   return { calls, clock }
@@ -125,16 +122,48 @@ const BAND = {
 const mount = ($: Engine, surface: 'terminal' | 'desktop' = 'terminal') =>
   $.ui.mount({ plugin: 'beads', surface, component: 'AbovePrompt', props: BAND as never })
 
-test('shows the latest bead in progress, the ready count and what is due, under git', async ($, on) => {
+test('shows the latest bead in progress, the ready count and what is due', async ($, on) => {
   const { clock } = engine(on, { hasBeads: true })
   await completeTurn($, clock)
 
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await mount($, surface)
+    expect((await ui.find({ key: 'band:30:beads' }))?.text).toBe(BEADS_LINE)
+    await ui.unmount()
+  }
+})
+
+// Another plugin's row, as the band hands it down.
+const bandRow = (plugin: string, key: string) =>
+  ({ plugin, tree: { type: 'Box', props: { key }, children: [] } }) as never
+
+test('the band orders its rows by rank, whatever order they arrive in', async ($, on) => {
+  engine(on, { hasBeads: true })
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({
+      plugin: 'beads',
+      surface,
+      component: 'AbovePromptList',
+      props: {
+        ...BAND,
+        isCollapsed: false,
+        rows: [
+          bandRow('other', 'unranked'),
+          bandRow('beads', 'band:30:beads'),
+          bandRow('model-bar', 'band:10:model'),
+          bandRow('git', 'band:20:git'),
+        ],
+      } as never,
+    })
     const root = (await ui.drawn()) as unknown as { children: { props?: { key?: string } }[] }
 
-    expect(root.children.map(c => c.props?.key)).toEqual(['band:10:model', 'band:20:git', 'band:30:beads'])
-    expect((await ui.find({ key: 'band:30:beads' }))?.text).toBe(BEADS_LINE)
+    expect(root.children.map(c => c.props?.key)).toEqual([
+      'band:10:model',
+      'band:20:git',
+      'band:30:beads',
+      'unranked',
+    ])
     await ui.unmount()
   }
 })
@@ -169,13 +198,12 @@ test('when bd cannot report memories or prime the row leaves them out', async ($
   await ui.unmount()
 })
 
-test('outside a beads workspace the band is left to the others', async ($, on) => {
+test('outside a beads workspace there is no row', async ($, on) => {
   const { clock } = engine(on)
   await completeTurn($, clock)
 
   const ui = await mount($)
   expect(await ui.find({ key: 'band:30:beads' })).toBeUndefined()
-  expect(await ui.find({ key: 'band:20:git' })).toBeDefined()
   await ui.unmount()
 })
 

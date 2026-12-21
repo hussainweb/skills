@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register, RenderElement, Timer, TurnUsage } from 'claude-code'
+import type { AbovePromptRow, EngineInterface, Register, Timer, TurnUsage } from 'claude-code'
 
 import type { Bar } from './types'
 
@@ -225,29 +225,22 @@ const fit = (state: Bar, columns: number): Show => {
   return show
 }
 
-// The band's rows, shared by the mods that draw in it. Each keys its row
-// `band:<rank>:<name>`, takes the rows the mods beneath it drew and puts its
-// own among them by rank, so the rows keep one order whichever mod the engine
-// asks first. Anything else beneath (another mod's tree) goes after them.
-const BAND_KEY = 'band-rows'
+// The band's rows. Each plugin that draws in the band keys its row
+// `band:<rank>:<name>`, and each orders the band's rows by that rank in an
+// AbovePromptList hook, so they keep one order whichever plugin loads first.
+// Sorting rows already in order changes nothing, so it does not matter how
+// many of these plugins are loaded. Rows without a rank keep their order after
+// the ranked ones.
+const rankOf = (row: AbovePromptRow): string => {
+  const key = (row.tree as { props?: { key?: unknown } } | null)?.props?.key
 
-const keyOf = (element: unknown): string => {
-  const key = (element as { props?: { key?: unknown } } | null)?.props?.key
-
-  return typeof key === 'string' ? key : ''
+  return typeof key === 'string' && key.startsWith('band:') ? key : ''
 }
 
-const stack = (above: RenderElement, row: RenderElement): RenderElement[] => {
-  const beneath =
-    keyOf(above) === BAND_KEY
-      ? (((above as { children?: unknown[] }).children ?? []) as RenderElement[])
-      : [above]
-  const rows = [...beneath.filter(e => keyOf(e).startsWith('band:')), row].sort((a, b) =>
-    keyOf(a).localeCompare(keyOf(b)),
-  )
-
-  return [...rows, ...beneath.filter(e => !keyOf(e).startsWith('band:'))]
-}
+const orderBandRows = (rows: readonly AbovePromptRow[]): AbovePromptRow[] => [
+  ...rows.filter(r => rankOf(r) !== '').sort((a, b) => rankOf(a).localeCompare(rankOf(b))),
+  ...rows.filter(r => rankOf(r) === ''),
+]
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
@@ -369,10 +362,10 @@ export const register: Register = on => {
       </Box>
     )
 
-    return (
-      <Box key={BAND_KEY} flexDirection="column">
-        {stack(await next(e), row)}
-      </Box>
-    )
+    return row
   })
+
+  on('ui.render', { component: 'AbovePromptList' }, ($, e, next) =>
+    next({ ...e, props: { ...e.props, rows: orderBandRows(e.props.rows) } }),
+  )
 }
