@@ -1,0 +1,17 @@
+{
+  "description": "drupal for Codex: denies a `drush` call on a site whose Drush 15 runs through `dr`, and says what to run instead. It never rewrites a command.",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node --no-warnings \"${PLUGIN_ROOT}/core/hook.ts\" --agent codex",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

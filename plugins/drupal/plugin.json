@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "drupal",
   "version": "0.1.0",
-  "description": "Drupal 11 and 12 development: skills to scaffold a module, review module and theme code, and run a major version upgrade, over one shared library of reference files on OOP hooks, attributes, PHPUnit 12 and what Drupal 12 removed",
+  "description": "Drupal 11 and 12 development: skills to scaffold a module, review module and theme code, and run a major version upgrade, over one shared library of reference files; a reviewer agent for large audits; and a guard that stops a `drush` call on a site whose Drush 15 runs through `dr`",
   "author": {
     "name": "Hussain Abbas"
   }
