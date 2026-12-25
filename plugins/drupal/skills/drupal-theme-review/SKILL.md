@@ -34,7 +34,7 @@ Scan quickly: identify file types present to decide which reference files to loa
 
 ## Step 2: Load relevant references, then review
 
-Read only the references you need. For a full-theme audit (~10+ files spanning Twig templates, `src/Hook/`, `*.libraries.yml`, JS behaviors and SDC components), group the files into 2–4 surface lenses (Twig + accessibility + responsive images, OOP hooks + theme config, libraries + JS behaviors, SDC components) and fan them out in parallel to fast read-only reviewers — via `run_workflow` (`parallel()` on `flash` returning structured findings) when available, or parallel read-only subagents (`Agent` / `task`) otherwise — each loading only its lens's references. Then deduplicate and produce the review using the structure below.
+Read only the references you need. For a full-theme audit (~10+ files spanning Twig templates, `src/Hook/`, `*.libraries.yml`, JS behaviors and SDC components), group the files into 2–4 surface lenses (Twig + accessibility + responsive images, OOP hooks + theme config, libraries + JS behaviors, SDC components) and review the lenses in parallel with read-only subagents where the agent has them: one per lens, each given its files, its lens, the absolute paths of that lens's reference files and the site's Drupal version. This plugin ships a `drupal-reviewer` agent for the purpose (`drupal:drupal-reviewer` in Claude Code); where it is not available, use any read-only subagent with the same brief, or review the lenses one after another. Then deduplicate and produce the review using the structure below.
 
 ## Step 3: Output format
 
