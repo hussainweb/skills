@@ -145,7 +145,17 @@ Set `$settings['cache_prefix']` when the Redis instance is shared with anything 
 
 ## 5. Deployment steps
 
-**`drush deploy` is not always usable.** It runs `config:import` against `config_sync_directory`. If that directory is a hand-curated partial list rather than a full `drush cex` export, it carries no site UUID and the step fails:
+**Which executable depends on the Drush version.** Drupal 11 with Drush 13 uses `vendor/bin/drush`. Drupal 12, and any 11.5 site that has moved to Drush 15, uses core's `vendor/bin/dr`: Drush 15 adds its commands to `dr`, and its `drush` script only prints "Instead of calling drush, call dr" and exits 1, so a post-deployment command left on `drush` fails the deploy. Change the post-deployment command, scheduled tasks and CI in the same change as the Drush upgrade. Drush 15 also drops `--yes`/`-y`; use `--no-interaction`.
+
+| | Drush 13 | Drush 15 |
+|---|---|---|
+| Full config export committed | `./vendor/bin/drush deploy` | `./vendor/bin/dr deploy && ./vendor/bin/dr cache:rebuild` |
+| Partial config (see below) | `drush updatedb -y && drush cache:rebuild` | `dr updatedb --no-interaction && dr cache:rebuild` |
+| Cron (§10) | `drush cron` | `dr system:cron` |
+
+**`dr deploy` needs a `cache:rebuild` after it.** `drush deploy` ended with a full cache rebuild. `dr deploy` flushes caches inside its own process instead (`drupal_flush_all_caches()`, not the `drupal_rebuild()` on a fresh kernel that `cache:rebuild` performs), and discovery caches can survive that. It shows when the deploy's config import uninstalls a module and the cache backend lives outside the process, as Redis does here; with a data volume on the Redis container the entries survive the container restart too, so the redeploy itself does not clear them. The result is 500s a few seconds after `[OK] Deployment complete.`, such as `PluginException: Plugin (...) instance class "Drupal\<uninstalled module>\..." does not exist`, while `config:status` reports no differences. Chain the rebuild as a separate process, as in the table.
+
+**`deploy` is not always usable**, under either executable. It runs `config:import` against `config_sync_directory`. If that directory is a hand-curated partial list rather than a full `config:export`, it carries no site UUID and the step fails:
 
 ```
 Site UUID in source storage does not match the target storage.
@@ -154,11 +164,12 @@ Site UUID in source storage does not match the target storage.
 Where that is the case, run the individual steps in the post-deployment command instead:
 
 ```sh
-drush updatedb -y && drush cache:rebuild
+drush updatedb -y && drush cache:rebuild                   # Drush 13
+dr updatedb --no-interaction && dr cache:rebuild           # Drush 15
 # plus whatever mechanism this codebase uses to apply configuration
 ```
 
-Where a full export *is* committed, `drush deploy` is the right call.
+Where a full export *is* committed, `deploy` is the right call, followed by `cache:rebuild` on Drush 15.
 
 Post-deployment commands run as the container's own user, not root — a script that also repairs file ownership must cope with that.
 
@@ -195,7 +206,7 @@ Verify by requesting a file you know exists there and confirming a 403, not by r
 
 A dump carried from another host points at `files/css/css_<hash>.css` paths that do not exist on the new one. Every aggregate then 400s, and every shared CSS token resolves to nothing — the header, footer and navigation do not render, **on a page that still returns 200 with correct markup and a correct palette**, because inline styles survive. It looks like a theme bug.
 
-`drush cr` does **not** fix it. This does:
+A cache rebuild alone does **not** fix it. This does (Drush 13 shown; on Drush 15 the commands are `dr php:eval` and `dr cache:rebuild`):
 
 ```sh
 drush ev 'foreach (["asset.css.collection_optimizer","asset.js.collection_optimizer"] as $s) {
@@ -221,7 +232,7 @@ volumes:
 
 ## 10. Cron
 
-Use a Coolify **Scheduled Task** running `drush cron` against the web container, rather than Drupal's automated cron (which fires on a page request and makes a visitor pay for it) or a sidecar loop. Disable automated cron in configuration so the two do not overlap. Leave the resource's container-name prefix empty, or the task fails with `No valid container was found` (`05-php-applications.md`, Scheduler).
+Use a Coolify **Scheduled Task** running `drush cron` (Drush 15: `dr system:cron`) against the web container, rather than Drupal's automated cron (which fires on a page request and makes a visitor pay for it) or a sidecar loop. Disable automated cron in configuration so the two do not overlap. Leave the resource's container-name prefix empty, or the task fails with `No valid container was found` (`05-php-applications.md`, Scheduler).
 
 If a sidecar container is used instead, it inherits the web image's `HEALTHCHECK`, does not listen on the port, and will report `unhealthy` forever. `healthcheck: {disable: true}`.
 
@@ -242,6 +253,7 @@ If it is deployed as a genuine multisite, note that the health check's `Host` he
 - [ ] `cache_prefix` set when Redis is shared
 - [ ] `/core/install.php` blocked
 - [ ] "No PHP" rule is `^/sites/.*\.php$`
-- [ ] Post-deploy runs `updatedb` + config application + `cache:rebuild`, and does not assume `drush deploy` works
+- [ ] Post-deploy runs `updatedb` + config application + `cache:rebuild`, and does not assume `deploy` works
+- [ ] On Drush 15: post-deploy, scheduled tasks and CI call `dr`, not `drush`; `dr deploy` is followed by a separate `dr cache:rebuild`; `--no-interaction` replaces `-y`
 - [ ] Public and private files on separate volumes, both backed up
 - [ ] Cron runs as a Coolify scheduled task, automated cron disabled
