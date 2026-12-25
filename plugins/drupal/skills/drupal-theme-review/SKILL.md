@@ -11,18 +11,18 @@ You are reviewing Drupal theme code against established Drupal 12 theming standa
 
 Target: Drupal 12 (released December 2026) with 11.5 as the bridge. Themes implement hooks in `THEME/src/Hook/` classes; `.theme` and `theme-settings.php` are deprecated. Olivero, Claro and Stable 9 are contrib themes now; core ships Default Admin and Starterkit.
 
-**References library:** `references/`
+**References library:** `../../references/` from this skill's directory. That is the plugin's shared `references/` folder, which all four Drupal skills read; this skill's files are in its `theme/` subfolder, and the paths below are relative to the shared folder.
 
 | Code contains… | Read this reference file |
 |---|---|
-| Twig templates (`*.html.twig`) | `references/01-twig.md` |
-| `src/Hook/*.php`, `*.theme`, preprocess, template suggestions | `references/02-preprocess.md` |
-| `*.libraries.yml`, CSS/JS asset definitions | `references/03-libraries.md` |
-| JavaScript behaviors, `Drupal.behaviors`, `once()` | `references/04-javascript.md` |
-| `components/`, `*.component.yml`, SDC | `references/05-sdc.md` |
-| `*.info.yml`, `theme-settings.php`, `*.tokens.yml`, breakpoints | `references/06-theme-config.md` |
-| ARIA roles, skip links, `Drupal.announce`, color contrast | `references/07-accessibility.md` |
-| `*.breakpoints.yml`, responsive image styles, `<picture>` | `references/08-responsive-images.md` |
+| Twig templates (`*.html.twig`) | `theme/01-twig.md` |
+| `src/Hook/*.php`, `*.theme`, preprocess, template suggestions | `theme/02-preprocess.md` |
+| `*.libraries.yml`, CSS/JS asset definitions | `theme/03-libraries.md` |
+| JavaScript behaviors, `Drupal.behaviors`, `once()` | `theme/04-javascript.md` |
+| `components/`, `*.component.yml`, SDC | `theme/05-sdc.md` |
+| `*.info.yml`, `theme-settings.php`, `*.tokens.yml`, breakpoints | `theme/06-theme-config.md` |
+| ARIA roles, skip links, `Drupal.announce`, color contrast | `theme/07-accessibility.md` |
+| `*.breakpoints.yml`, responsive image styles, `<picture>` | `theme/08-responsive-images.md` |
 
 Load only the reference files relevant to what you are reviewing — don't load all eight if the user only showed you a Twig template.
 
@@ -56,7 +56,7 @@ Read only the references you need. For a full-theme audit (~10+ files spanning T
 ---
 
 For each finding:
-- Cite the reference file and principle (e.g., "→ `01-twig.md`: Never use `|raw` on user-supplied content")
+- Cite the reference file and principle (e.g., "→ `theme/01-twig.md`: Never use `|raw` on user-supplied content")
 - Show the problematic snippet
 - Show a corrected version
 

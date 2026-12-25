@@ -11,7 +11,7 @@ You are creating a new Drupal module that follows this team's coding standards. 
 
 Target: Drupal 12 (released December 2026) with Drupal 11.5 as the bridge, PHP 8.5, PHPUnit 12. Everything generated must also run on Drupal 11.5.
 
-**References library:** `references/`
+**References library:** `../../references/` from this skill's directory. That is the plugin's shared `references/` folder, which all four Drupal skills read; the file names below are relative to it.
 
 ## Step 1: Gather requirements
 

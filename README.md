@@ -14,17 +14,6 @@ This downloads the skills and configures them for use with your AI agent.
 
 ## Available Skills
 
-### Drupal
-
-Modern Drupal development skills following Drupal 12 (and 11.5) and PHP 8.5 standards: OOP hooks with no `.module` files, attribute-based plugins and routes, PHPUnit 12 attributes, and the Drupal 12 removals.
-
-| Skill | Install | Description |
-|-------|---------|-------------|
-| [drupal-new-module](./skills/drupal/drupal-new-module/SKILL.md) | `npx skills add hussainweb/skills@drupal-new-module` | Scaffold new Drupal 12 modules with PSR-4 namespaces, OOP hooks, attribute routes, and modern PHP patterns |
-| [drupal-review](./skills/drupal/drupal-review/SKILL.md) | `npx skills add hussainweb/skills@drupal-review` | Review Drupal code against team standards, Drupal 12 deprecations and removals, security best practices, and caching requirements |
-| [drupal-theme-review](./skills/drupal/drupal-theme-review/SKILL.md) | `npx skills add hussainweb/skills@drupal-theme-review` | Review Drupal theme code — Twig templates, libraries, OOP theme hooks, JS behaviors, SDC, accessibility, and responsive images |
-| [drupal-upgrade](./skills/drupal/drupal-upgrade/SKILL.md) | `npx skills add hussainweb/skills@drupal-upgrade` | Guide a Drupal major version upgrade end to end, including 11 → 12 — readiness assessment, deprecation scanning, compatibility fixes, and upgrade planning |
-
 ### Development tooling
 
 The environment a project runs in and the toolchain around it, wherever development happens: on a laptop, in a cloud workspace, or in CI.
@@ -91,10 +80,12 @@ Some skills ship inside a plugin instead, alongside behaviour that only an agent
 - **`claude-code/`** — Claude Code mods (hooks modules) and Claude Code `agents/` manifests where tool schemas differ, with their types and tests. Other agents never look in here.
 - **`.codex-plugin/plugin.json`** and **`codex/`** — the manifest and hooks file Codex reads, where a plugin has them.
 - **`core/`** — code more than one agent's hooks share, with its Node tests.
+- **`references/`** — reference files that several of the plugin's skills share, where a plugin has them (drupal). Each skill reads them as `../../references/` from its own directory, so there is one copy.
 
 | Plugin | Skills | Claude Code mod |
 |--------|--------|-----------------|
 | [beads](./plugins/beads) | [beads-init](./plugins/beads/skills/beads-init/SKILL.md), [beads-orchestrate](./plugins/beads/skills/beads-orchestrate/SKILL.md), [beads-handoff](./plugins/beads/skills/beads-handoff/SKILL.md), [beads-trim-memories](./plugins/beads/skills/beads-trim-memories/SKILL.md) — set up the [beads](https://github.com/gastownhall/beads) (`bd`) tracker, embedded or on a Dolt server every clone connects to, run multi-agent sessions over it, hand a conversation off to beads so the next one starts from them, and trim the memories `bd prime` injects | A row above the prompt: the bead in progress, the ready count, deferred beads that are due, how many memories there are, roughly how many tokens `bd prime` injects, and on a Dolt server whether it is reachable. Before a compaction, a checkpoint turn that records the conversation in beads: near your auto-compact point, by holding a `/compact` you type for that one turn, or by holding an idle compaction, which Claude Code retries later. It never compacts on its own; switch it off with the plugin's `checkpoint` option |
+| [drupal](./plugins/drupal) | [drupal-new-module](./plugins/drupal/skills/drupal-new-module/SKILL.md), [drupal-review](./plugins/drupal/skills/drupal-review/SKILL.md), [drupal-theme-review](./plugins/drupal/skills/drupal-theme-review/SKILL.md), [drupal-upgrade](./plugins/drupal/skills/drupal-upgrade/SKILL.md) — Drupal 11 and 12 on PHP 8.5 standards: scaffold a module with OOP hooks and no `.module` file, attribute-based plugins and routes; review module code for security, caching and what Drupal 12 deprecated or removed; review themes (Twig, libraries, OOP theme hooks, JS behaviors, SDC, accessibility, responsive images); and run a major version upgrade end to end, 11 → 12 first. All four read one shared [`references/`](./plugins/drupal/references/README.md) library | — |
 | [git](./plugins/git) | [conventional-commits](./plugins/git/skills/conventional-commits/SKILL.md) — commit messages per Conventional Commits v1.0.0, with no agent attribution | A row above the prompt: branch, changes, stashes, an operation in progress, diff size, commits on the default branch, and the branch's PR with its checks and review |
 | [model-bar](./plugins/model-bar) | — | A row above the prompt: a model picker, context fill, prompt cache state, rate limits and session cost |
 | [no-attribution](./plugins/no-attribution) | — | Keeps AI attribution out of commits and PRs. Claude Code: hooks `attribution.text` so no `Co-Authored-By` trailer or "Generated with Claude Code" footer is asked for; stops a `git commit`, `gh`/`glab` call or GitHub/GitLab MCP write that carries one from any AI tool (Claude, Codex, Copilot, Cursor, Gemini and others; message files given with `-F` or `--body-file` included), so the model retries without it; reports attribution left in a commit just made. Codex and Antigravity: the same check as a `PreToolUse` command hook (Node 22.18 or newer); Codex asks you to trust it once with `/hooks`. Neither ever rewrites a command, file or post |
@@ -106,6 +97,8 @@ Install one in Claude Code from this repository's marketplace:
 claude plugin marketplace add hussainweb/skills
 claude plugin install no-attribution@hussainweb
 ```
+
+The Drupal skills were once separate `npx skills` installs (`hussainweb/skills@drupal-review` and so on). They now ship only in the `drupal` plugin (`claude plugin install drupal@hussainweb`), because they share one reference library; remove the old standalone copies after installing it.
 
 `claude plugin marketplace update hussainweb` picks up new versions. To work on them, load the plugin directories instead by listing them in `CLAUDE_CODE_PLUGIN_DIRS` (the `env` block of `~/.claude/settings.json`), or for one session with `claude --plugin-dir <dir>`. Install them in Antigravity with `agy plugin install <dir>`. Run a plugin's mod tests with `claude plugin test plugins/<name>`, and the tests in its `core/` with `node --test plugins/<name>/core/tests/*.ts`.
 

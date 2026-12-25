@@ -11,9 +11,9 @@ You are reviewing Drupal code against this team's established coding standards. 
 
 Target: Drupal 12 (released December 2026) with Drupal 11.5 as the bridge, PHP 8.5, PHPUnit 12. Treat anything deprecated in 11.x as a violation, and anything removed in 12.0 as critical.
 
-**References library:** `references/`
+**References library:** `../../references/` from this skill's directory. That is the plugin's shared `references/` folder, which all four Drupal skills read; the file names below are relative to it.
 
-Start by reading `README.md` in that directory for a quick map, then read only the reference files relevant to what you're reviewing. Don't load all 16 files — be surgical.
+Start by reading `README.md` in that directory for a quick map, then read only the reference files relevant to what you're reviewing. Don't load every file — be surgical.
 
 ## Step 1: Understand what to review
 
@@ -35,7 +35,7 @@ Scan the code quickly to identify which categories apply before loading referenc
 | `ConfigFactoryInterface`, `StateInterface`, `TempStoreFactory`, roles/permissions | `08-configuration.md` |
 | `#cache`, render arrays, `CacheableMetadata`, `drupal_static()` | `09-caching.md` |
 | User input, permissions, CSRF tokens, file uploads, hashing | `10-security.md` |
-| Twig templates, `*.theme`, `*.libraries.yml`, SDC, theme hooks | `11-theming.md` |
+| Twig templates, `*.theme`, `*.libraries.yml`, SDC, theme hooks | `11-theming.md` (for a review that is mostly theme code, use the `drupal-theme-review` skill and the deeper `theme/` files) |
 | Test classes, `UnitTestCase`, `KernelTestBase`, `phpunit.xml` | `12-testing.md` |
 | `DrushCommands`, `#[AsCommand]`, `composer.json`, `drush.services.yml` | `13-deployment.md` |
 | `#[Hook]`, `*.module` hook functions, `src/Hook/`, `hook_requirements` | `14-oop-hooks.md` |

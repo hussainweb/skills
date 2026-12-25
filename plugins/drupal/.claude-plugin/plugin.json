@@ -1,0 +1,8 @@
+{
+  "name": "drupal",
+  "version": "0.1.0",
+  "description": "Drupal 11 and 12 development: skills to scaffold a module, review module and theme code, and run a major version upgrade, over one shared library of reference files on OOP hooks, attributes, PHPUnit 12 and what Drupal 12 removed",
+  "author": {
+    "name": "Hussain Abbas"
+  }
+}
