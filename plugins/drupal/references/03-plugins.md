@@ -4,13 +4,12 @@
 
 **Standard: PHP native attributes.** Doctrine annotation-based discovery (`@Block(...)` in docblocks) is deprecated and must not appear in new code. The timeline:
 
-- 10.2: attribute classes exist for core plugin types.
 - 11.2: a plugin type that offers no attribute class is deprecated.
 - 11.3: `doctrine/annotations` was abandoned upstream; core forked the parts it still needs.
-- **12.0: every plugin manager must be constructed with an attribute class.** An annotation class may still be passed alongside it for contrib that supports older cores.
+- **12.0: a plugin manager constructed with only an annotation class throws `InvalidArgumentException`** (change record 3395582). Pass an attribute class; an annotation class may still be passed alongside it.
 - 13.0: annotation-based plugin definitions are removed.
 
-| Old (Drupal 8–10, deprecated) | New (standard) |
+| Old (annotation, deprecated) | New (standard) |
 |---|---|
 | `@Block(id = "x", ...)` in docblock | `#[Block(id: 'x', ...)]` before `class` |
 | `@Translation("text")` | `new TranslatableMarkup('text')` |
@@ -393,10 +392,10 @@ $instance->import($importer_entity);
 ```
 
 **Rules:**
-- Pass the attribute class as the fifth argument to `DefaultPluginManager::__construct()`. In Drupal 12 this argument is mandatory; a manager without it is a fatal error.
+- Pass the attribute class as the fifth argument to `DefaultPluginManager::__construct()`. In Drupal 12 a manager that passes an annotation class in its place throws an exception.
 - Always call `$this->setCacheBackend()`. Without it, Drupal re-scans the filesystem every request.
 - Always call `$this->alterInfo('hook_name')` to provide a module alter hook.
-- Contrib that still supports Drupal 10.x may pass the annotation class as the sixth argument as well; both forms are discovered until Drupal 13. Custom site code never needs this.
+- Do not pass an annotation class as the sixth argument. That was for contrib supporting Drupal 10 (see `archive/drupal-10-and-older.md`); both forms are discovered until Drupal 13, but code for 11 and 12 has no annotated plugins left to find.
 
 ---
 

@@ -81,7 +81,7 @@ libraries-extend:
 **Generating from Starterkit:**
 ```bash
 vendor/bin/dr generate-theme mytheme --path themes/custom
-# core/scripts/drupal generate-theme is deprecated since 11.4
+# core/scripts/drupal generate-theme is deprecated since 11.4, removed in 13
 ```
 
 ## theme.libraries.yml
@@ -103,7 +103,7 @@ base:
     - core/once
 
 # Must load after a library it does not depend on (11.5+). Prefer this over
-# per-file weight:, which is discouraged and may be deprecated.
+# per-file weight:, which is deprecated (negative weights are ignored).
 print:
   css:
     theme:
@@ -195,7 +195,7 @@ With debug enabled, HTML comments show available template suggestions:
 2. Load the page and inspect HTML source comments
 3. Copy the active template from its current location into `themes/custom/mytheme/templates/`
 4. Rename with the more-specific suggestion you want to match
-5. Clear cache: `drush cr` (or `vendor/bin/dr cache:rebuild`)
+5. Clear cache: `vendor/bin/dr cache:rebuild` (`drush cr` on Drush 13)
 
 ### Adding Custom Template Suggestions
 
@@ -432,7 +432,7 @@ props:
 }, with_context = false) }}
 ```
 
-**Slots with expectations (12.0+):** a component can say which components a slot accepts and how many. Page builders can enforce this; templates ignore it.
+**Slots with expectations (11.5+):** a component can say which components a slot accepts and how many. Page builders can enforce this; templates ignore it.
 
 ```yaml
 # components/accordion/accordion.component.yml

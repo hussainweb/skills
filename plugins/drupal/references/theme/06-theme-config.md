@@ -34,19 +34,19 @@ ckeditor5-stylesheets:
 | `false` (Starterkit-generated) | New front-end themes. `generate-theme` copies Starterkit's templates and CSS into the theme so nothing is inherited at runtime. |
 | `default_admin` | Admin sub-themes. Default Admin is the core admin theme in Drupal 12 and the Standard profile's default front-end theme. |
 | `olivero`, `claro`, `stable9` | **Removed from core in 12.0.** Only valid when the contrib project (`drupal/olivero`, `drupal/claro`, `drupal/stable9`) is required in `composer.json`. Flag any new theme starting on these. |
-| `classy`, `stable`, `bartik`, `seven` | Removed in Drupal 10/11. Contrib copies exist but are legacy. |
+| `classy`, `stable`, `bartik`, `seven` | Left core in Drupal 10. Contrib copies exist but are legacy; recommend a Starterkit theme. |
 
 Generate from starterkit:
 ```bash
 vendor/bin/dr generate-theme mytheme --path themes/custom
 ```
 
-`php core/scripts/drupal generate-theme` is deprecated since 11.4.
+`php core/scripts/drupal generate-theme` is deprecated since 11.4 and removed in 13.
 
 ### core_version_requirement
 
 - `^11.5 || ^12` for themes written now. OOP theme hooks need 11.3, design tokens and library `before`/`after` need 11.5.
-- `^10 || ^11` on a theme that uses `src/Hook/` is wrong: it will fatal on Drupal 10.
+- Any constraint that still names `^10` is stale: Drupal 10 is end of life, and a theme with `src/Hook/` never worked there.
 - A theme with a `.theme` file and `core_version_requirement: ^12` has not finished its conversion.
 
 ### libraries-override and libraries-extend

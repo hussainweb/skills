@@ -4,12 +4,12 @@ Drupal 11.1 introduced the `#[Hook]` attribute. Hook implementations are methods
 
 | Version | What changed |
 |---|---|
-| 11.1 | `#[Hook]` attribute, `#[LegacyHook]` shim, auto-registration of `src/Hook/` classes |
+| 11.1 | `#[Hook]` attribute, auto-registration of `src/Hook/` classes |
 | 11.2 | `order:` parameter, `#[ReorderHook]`, `#[RemoveHook]`, `#[LegacyModuleImplementsAlter]`, OOP `hook_preprocess*` in modules, `hook_requirements()` replacements, `hooks_converted` renamed to `skip_procedural_hook_scan` |
 | 11.3 | Themes support `#[Hook]` in `THEME/src/Hook/`; `hook_requirements()` formally deprecated |
 | 11.4 | `dr` CLI; `#[Route]` attributes (not hooks, but the same "attributes over magic" direction) |
 | 11.5 | `.module`, `.theme` and `.profile` files deprecated (autoloading removed in 13); `#[HookDependsOnModule]`; `#[ExtensionFileIsConverted]` |
-| 12.0 | `hook_hook_info()` and `hook_module_implements_alter()` removed; procedural hooks are only collected from the main `.module`/`.theme` file, never from `.inc` files; a plugin manager must provide an attribute class |
+| 12.0 | `hook_hook_info()` and `hook_module_implements_alter()` removed; procedural hooks are only collected from the main `.module`/`.theme` file (and `theme-settings.php`), never from `.inc` files |
 | 13.0 (planned) | `.module`/`.theme`/`.profile` autoloading removed; annotation discovery removed |
 
 **Standard:** every hook a module or theme implements is an `#[Hook]` method. New modules have no `.module` file at all. The only procedural code left lives in `.install` and `.post_update.php`.
@@ -341,7 +341,7 @@ Severity is the `RequirementSeverity` enum (`Info`, `OK`, `Warning`, `Error`), n
 
 - `hook_hook_info()` and its `MODULE.GROUP.inc` autoloading. Move any remaining hook to a `#[Hook]` class.
 - `hook_module_implements_alter()`. Use `order:`, `#[ReorderHook]`, `#[RemoveHook]`.
-- Procedural hooks in any file other than the main `.module`/`.theme` file are **silently ignored**, even if the file is `require`d. Only `#[LegacyHook]`-marked shims may stay in include files.
+- Procedural hooks in any file other than the main `.module`/`.theme` file are **silently ignored**, even if the file is `require`d. Convert them; nothing else makes them run.
 - `ModuleHandler::getHookInfo()` and `::writeCache()`.
 
 ## The `.module` File Is Deprecated (11.5)
@@ -357,11 +357,11 @@ Every function left in a `.module`, `.theme` or `.profile` file triggers a depre
 | `template_preprocess_HOOK()` | `'initial preprocess'` on the `hook_theme()` definition |
 | Public API functions other projects call | a service; keep a deprecated wrapper function only while contrib callers exist |
 
-If a `.module` file must remain for backward compatibility (dual-version contrib), add `#[ExtensionFileIsConverted]` to its first function to silence the deprecation. Only do this when the extension already works without the file on 11.3+.
+If a `.module` file must remain for a while (contrib whose public functions other projects still call), add `#[ExtensionFileIsConverted]` to its first function to silence the deprecation. Only do this when the extension already works without the file on 11.3+.
 
 ## Performance Flags (Only While a `.module` File Exists)
 
-Once no procedural hooks remain but the `.module` file still exists (for example because it holds `#[LegacyHook]` shims), tell the hook collector to skip scanning it. This is a **container parameter in `services.yml`**, not an `info.yml` key:
+Once no procedural hooks remain but the `.module` file still exists (for example because it holds deprecated wrapper functions), tell the hook collector to skip scanning it. This is a **container parameter in `services.yml`**, not an `info.yml` key:
 
 ```yaml
 # my_module.services.yml
@@ -373,32 +373,9 @@ Alternatively, put `#[ProceduralHookScanStop]` on the first non-hook function in
 
 (`hooks_converted` and `StopProceduralHookScan` were the 11.1 names; they were renamed in 11.2.)
 
-## Backward Compatibility Shim (Only for Contrib Supporting < 11.1)
+## `#[LegacyHook]` Shims
 
-```php
-// src/Hook/MyModuleHooks.php — unchanged.
-
-// my_module.module — procedural shim.
-use Drupal\Core\Hook\Attribute\LegacyHook;
-use Drupal\my_module\Hook\MyModuleHooks;
-
-// On 11.1+ this function is skipped entirely; on 10.1–11.0 it delegates.
-#[LegacyHook]
-function my_module_node_presave(NodeInterface $node): void {
-  \Drupal::service(MyModuleHooks::class)->nodePresave($node);
-}
-```
-
-On Drupal 10.x the class is not auto-registered, so also add:
-
-```yaml
-# my_module.services.yml — only needed for Drupal 10.x compatibility
-services:
-  Drupal\my_module\Hook\MyModuleHooks:
-    autowire: true
-```
-
-Site-specific custom code never needs this. Drop the shims as soon as the minimum supported core is 11.1 (hooks) or 11.3 (themes, preprocess, requirements).
+`#[LegacyHook]` marked a procedural function that delegated to a hook class, so that one contrib release could run on Drupal 10.1–11.0 and on 11.1+. Every core version it served is end of life. Do not write new shims; when you find them, delete them together with the `.module` file and any `services.yml` entry that registered the hook class by hand. The full pattern is kept in `archive/drupal-10-and-older.md`.
 
 ## Common Hook Examples
 
@@ -470,5 +447,5 @@ public function queryMyCustomTagAlter(AlterableInterface $query): void {
 | Change or remove another module's implementation | `#[ReorderHook]`, `#[RemoveHook]` |
 | Schema, install, update, post-update hooks | Procedural in `.install` / `.post_update.php` |
 | Requirements checks | `InstallRequirementsInterface` + `runtime_requirements` / `update_requirements` hooks |
-| Contrib that still supports Drupal 10.1–11.0 | `#[LegacyHook]` shim in `.module` + `#[ExtensionFileIsConverted]` |
+| `#[LegacyHook]` shims found in existing code | Delete them; see `archive/drupal-10-and-older.md` |
 | `.module` still present with no procedural hooks | `MODULE.skip_procedural_hook_scan: true` parameter |

@@ -6,6 +6,15 @@
 - **Database and files** (content, media) flow **down** from production → staging → dev.
 - Production is the source of truth for content. Git is the source of truth for code and config.
 
+## Which CLI: `drush` on Drupal 11, `dr` on Drupal 12
+
+| Site | CLI | How commands are run |
+|---|---|---|
+| Drupal 11 with Drush 13 | `vendor/bin/drush` | `drush deploy`, `drush updatedb`, `drush cr` |
+| Drupal 12 (or 11.5) with Drush 15 | `vendor/bin/dr` | `dr deploy`, `dr updatedb`, `dr cache:rebuild` |
+
+Drush 15 is the only Drush that installs on Drupal 12. It is no longer a separate program: it adds its commands (`deploy`, `updatedb`, `config:*`, `sql:*`, `state:*`, `user:*`, `maint:*`, `cache:*`, `ex:install`) to core's `dr`, and its `drush` executable only prints "call dr" and exits with an error. The examples below are written with `drush`; on a Drush 15 site run the same command name through `dr`, written out in full, since Drush 13's short aliases (`cr`, `updb`, `cim`, `cex`) are not guaranteed there. Check `dr list` on the site. Details and what Drush 15 dropped are under "Command-Line Tools" below.
+
 ## Standard Post-Deploy Steps
 
 ```bash
@@ -21,8 +30,8 @@ drush cr                # clear all caches
 git checkout main
 git pull
 composer install --no-dev
-drush sql:sync @prod @self        # sync production DB down (NOT on production!)
-drush rsync @prod:%files @self:%files  # sync production files down (NOT on production!)
+drush sql:sync @prod @self        # sync production DB down (NOT on production!) — Drush 13 only
+drush rsync @prod:%files @self:%files  # sync production files down (NOT on production!) — Drush 13 only
 drush deploy
 ```
 
@@ -100,7 +109,7 @@ $config['system.performance']['js']['preprocess'] = TRUE;
     "drupal/core-composer-scaffold": "^12",
     "drupal/core-project-message": "^12",
     "drupal/pathauto": "^1.13",
-    "drush/drush": "^13"
+    "drush/drush": "^15"
   },
   "require-dev": {
     "drupal/core-dev": "^12"
@@ -179,7 +188,9 @@ git push origin v1.2.0
 - Tag releases (`v1.1.0`, `v1.2.0`) for staging and production deployments.
 - Run automated tests in CI on every pull request before merging.
 
-## Drush Site Aliases
+## Drush Site Aliases (Drush 13, Drupal 11 Only)
+
+Drush 15.0.0 has no site aliases, `sql:sync` or `rsync`. On a Drupal 12 site do the same work with SSH and plain tools: `ssh prod 'cd /var/www/html && vendor/bin/dr sql:dump --gzip' > prod.sql.gz`, then `gunzip -c prod.sql.gz | vendor/bin/dr sql:cli`, and `rsync` for files.
 
 ```php
 // drush/sites/prod.site.yml
@@ -239,10 +250,10 @@ When deploying with Content Moderation enabled:
 
 1. Install DDEV (community-standard containerized environment)
 2. Run `ddev start` to bring up the environment
-3. `ddev drush sql:sync @prod @self` to pull production data
-4. `ddev drush rsync @prod:%files @self:%files` to pull files
-5. `ddev drush deploy` to apply any pending updates
-6. `ddev drush user:login` (or `ddev exec dr user:login`) to get a one-time admin login link
+3. Pull production data: `ddev drush sql:sync @prod @self` on Drush 13; on Drush 15 import a dump (`ddev import-db --file=prod.sql.gz`)
+4. Pull files: `ddev drush rsync @prod:%files @self:%files` on Drush 13, plain `rsync` otherwise (or use Stage File Proxy)
+5. `ddev drush deploy` (Drush 15: `ddev exec dr deploy`) to apply any pending updates
+6. `ddev exec dr user:login` (or `ddev drush user:login` on Drush 13) to get a one-time admin login link
 
 Local `settings.local.php` should include:
 ```php
@@ -258,19 +269,19 @@ $config['stage_file_proxy.settings']['origin'] = 'https://www.example.com';
 $config['system.logging']['error_level'] = 'verbose';
 ```
 
-## Command-Line Tools: Drush 13 and the Core `dr` CLI
+## Command-Line Tools: `dr`, Drush 15 and Drush 13
 
-Two CLIs coexist:
+| | Core `dr` (11.4+) | Drush 15 | Drush 13 |
+|---|---|---|---|
+| Runs on | Drupal 11.4+ and 12 | Drupal 11.5+ and 12, PHP 8.3+ | Drupal 11 only (conflicts with core 12) |
+| Install | ships with core, `vendor/bin/dr` | `composer require drush/drush:^15` | `composer require drush/drush:^13` |
+| Executable | `dr` | `dr` (the `drush` script exits with an error) | `drush` |
+| Commands | `cache:rebuild`, `system:cron`, `system:status`, `user:login`, `install`, `ex:install`, `quick-start`, `server`, `generate-theme`, `recipe:apply`, `recipe:info`, `content:export` | adds `deploy`, `updatedb`, `config:*`, `sql:dump/cli/query/drop/sanitize`, `state:*`, `user:*`, `role:*`, `queue:*`, `maint:*`, `watchdog:*`, `php:eval` and more to `dr` | hundreds, plus site aliases, `sql:sync`, `rsync`, generators |
+| Module commands | `src/Command/` `#[AsCommand]` classes | the same `src/Command/` classes | `src/Drush/Commands/` classes extending `DrushCommands` |
 
-| | Drush 13 | Core `dr` (11.4+) |
-|---|---|---|
-| Install | `composer require drush/drush` | ships with core, `vendor/bin/dr` |
-| Status | stable; Drush 14 (branch `14.x`) targets Drupal 12 | `@internal` and experimental; API may change |
-| Site aliases, `sql:sync`, `deploy`, `cex/cim`, generators | yes | no |
-| Built-in commands | hundreds | `cache:rebuild`, `system:cron`, `system:status`, `user:login` (11.5), `install`, `quick-start`, `server`, `generate-theme`, `recipe:apply`, `recipe:info`, `content:export` |
-| Module commands | `src/Drush/Commands/` | `src/Command/` |
+Drush 14 was never released. `core/scripts/drupal` is deprecated and removed in 13; use `vendor/bin/dr` for `generate-theme`, `recipe:apply` and friends. Core marks the `dr` command API `@internal` and experimental, so keep commands thin.
 
-Use Drush for deployments and day-to-day operations. Write module business logic once in a service, then expose it through a thin Drush command and (optionally) a thin `dr` command. `core/scripts/drupal` is deprecated; use `vendor/bin/dr` for `generate-theme`, `recipe:apply` and friends.
+**For a module that targets `^11.5 || ^12`, write one `src/Command/` class per command.** It runs under core's `dr` on both versions, and that is all Drush 15 reads. Put the business logic in a service and keep the command a thin wrapper. Add a `src/Drush/Commands/` class only when a Drupal 11 site on Drush 13 needs the command under `drush`, and delete it when the site moves to 12.
 
 ### Service Holding the Logic
 
@@ -323,9 +334,9 @@ final class SyncCommand {
 
 Run with `vendor/bin/dr my-module:sync 42 --dry-run` (or `ddev exec dr ...`). Return `Command::SUCCESS` / `Command::FAILURE`; write with `OutputInterface`, log through the injected logger. The `#[Ask]` attribute prompts interactively for a missing argument.
 
-### Drush 13 Command
+### Drush 13 Command (Drupal 11 Sites Only)
 
-Drush 13 discovers commands in `src/Drush/Commands/` through attributes, autowired with `AutowireTrait`. `drush.services.yml` is deprecated in Drush 13 and removed in Drush 14.
+Drush 13 discovers commands in `src/Drush/Commands/` through attributes, autowired with `AutowireTrait`. Drush 15 has no `DrushCommands` base class, no `AutowireTrait` and no `drush.services.yml`; none of this carries over to Drupal 12.
 
 ```php
 namespace Drupal\my_module\Drush\Commands;
@@ -356,12 +367,12 @@ final class MyModuleCommands extends DrushCommands {
 }
 ```
 
-Keep the same command name in both so documentation and CI scripts work with either tool. Drush-specific niceties (`--format=table`, site aliases) stay in the Drush wrapper.
+Keep the same command name in both so documentation and CI scripts only change the executable. When porting an existing Drush 13 command to `src/Command/`: one class per command instead of one method, `#[AsCommand]` for `#[CLI\Command]`, `#[Argument]`/`#[Option]` on `__invoke()` parameters, `$this->t()` for `dt()`, an injected logger and `SymfonyStyle` for `$this->logger()`/`$this->io()`, and validation inside `__invoke()`.
 
 ### Old Drush Style — Do Not Use
 
 ```php
-// DEPRECATED — drush.services.yml-registered class with @command annotations
+// Drush 9–12 style — drush.services.yml-registered class with @command annotations
 class OldStyleCommands extends DrushCommands {
   /**
    * @command my_module:process
@@ -417,7 +428,7 @@ config:
 vendor/bin/dr recipe:apply path/to/recipes/my-recipe
 vendor/bin/dr recipe:info path/to/recipes/my-recipe
 
-# Via Drush
+# Via Drush 13 (Drupal 11)
 drush recipe path/to/recipes/my-recipe
 ```
 

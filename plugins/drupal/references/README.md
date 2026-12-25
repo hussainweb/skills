@@ -1,10 +1,12 @@
 # Drupal Development References
 
-These references define the team standards for **Drupal 12 (and Drupal 11.5) + PHP 8.5** development. Use these files as a checklist during code writing, review, and architecture decisions.
+These references define the team standards for **Drupal 11 and 12** development. One copy serves all four skills in this plugin (`drupal-new-module`, `drupal-review`, `drupal-theme-review`, `drupal-upgrade`). Use these files as a checklist during code writing, review, and architecture decisions.
 
-> **Target stack:** Drupal 12.x (11.5 as the bridge release) · PHP 8.5 · Symfony 8.1 · Twig 3 · PHPUnit 12.5 · Drush 13 / core `dr` CLI
+> **Drupal 12.0** (released 11 December 2026): PHP 8.5 · Symfony 8.2 · Twig 3 · PHPUnit 12.5 · Drush 15, run as `dr`
 >
-> Drupal 12.0.0 is scheduled for the week of 7 December 2026. Code written today targets `core_version_requirement: ^11.5 || ^12`.
+> **Drupal 11.5** (released 10 December 2026, the required step before 12): PHP 8.3+ · Symfony 7.4 · Twig 3 · PHPUnit 11.5 · Drush 13 or 15
+>
+> Code written today declares `core_version_requirement: ^11.5 || ^12` and must run on both, which means PHP 8.3 syntax unless it is `^12` only. Drupal 10 and older are end of life; what was specific to them is in `archive/`.
 
 ---
 
@@ -24,10 +26,14 @@ These references define the team standards for **Drupal 12 (and Drupal 11.5) + P
 | [10-security.md](10-security.md) | XSS, SQL injection, CSRF, access, file safety, hashing |
 | [11-theming.md](11-theming.md) | Theme structure, Twig, libraries, JS behaviors, SDC, OOP theme hooks |
 | [12-testing.md](12-testing.md) | PHPUnit 12 attributes, Unit, Kernel, Functional, FunctionalJavascript tests |
-| [13-deployment.md](13-deployment.md) | Config splits, Drush 13, `dr` CLI, environments, Composer, Recipes |
+| [13-deployment.md](13-deployment.md) | Config splits, `dr` CLI, Drush 15 and 13, environments, Composer, Recipes |
 | [14-oop-hooks.md](14-oop-hooks.md) | OOP `#[Hook]` system, ordering, requirements hooks, `.module` deprecation, themes |
-| [15-modern-php.md](15-modern-php.md) | PHP 8.1–8.5 features: readonly, enums, match, property hooks, `#[Deprecated]` |
-| [16-drupal-12-changes.md](16-drupal-12-changes.md) | Checklist of everything deprecated in 11.x and removed or changed in 12.0, with change records |
+| [15-modern-php.md](15-modern-php.md) | PHP 8.1–8.5 features: readonly, enums, match, property hooks, `#[Deprecated]`; which need `^12`-only code |
+| [16-drupal-12-changes.md](16-drupal-12-changes.md) | Release and support dates, platform per version, everything deprecated in 11.x and removed or changed in 12.0, with change records |
+| [20-upgrade-philosophy.md](20-upgrade-philosophy.md) | How majors work, schema versions, `core_version_requirement`, the upgrade tools |
+| [21-upgrade-workflow.md](21-upgrade-workflow.md) | The 11 → 12 upgrade in four phases: assess, fix, upgrade, deploy; rollback; common post-upgrade issues |
+| [theme/](theme/) | Deeper theme review files: `01-twig`, `02-preprocess`, `03-libraries`, `04-javascript`, `05-sdc`, `06-theme-config`, `07-accessibility`, `08-responsive-images` |
+| [archive/drupal-10-and-older.md](archive/drupal-10-and-older.md) | Not for new code: getting a Drupal 10 or older site to 11, and the leftovers (`#[LegacyHook]`, annotations, `^10` constraints) |
 
 ---
 
@@ -44,10 +50,10 @@ These references define the team standards for **Drupal 12 (and Drupal 11.5) + P
 - **Always provide an interface for entity types.** Enables mocking and documents the contract.
 - **Controllers are thin.** They orchestrate services and return render arrays; no business logic.
 - **Always define config schemas** in `config/schema/` for every config key you introduce.
-- **Use PHP native `#[Attribute]` classes, not Doctrine `@Annotation` docblocks.** Plugins, entities, hooks, routes, commands and tests all use attributes. Drupal 12 requires an attribute class for every plugin type; annotation discovery is removed in 13.
+- **Use PHP native `#[Attribute]` classes, not Doctrine `@Annotation` docblocks.** Plugins, entities, hooks, routes, commands and tests all use attributes. On Drupal 12 a plugin manager that offers only an annotation class throws; annotation discovery is removed in 13.
 - **Use constructor property promotion with `private readonly`** for all injected services.
 - **Implement every hook as an `#[Hook]` method in `src/Hook/`.** Procedural hooks are legacy; `hook_hook_info()` and `hook_module_implements_alter()` no longer exist in 12.
-- **Full type declarations everywhere.** Drupal 12's test runner reports missing return types on interface implementations as deprecations.
+- **Full type declarations everywhere.** Core methods declare `: void` natively in 12, so an override without it is a fatal error.
 
 ### Security
 - **Never concatenate user input into SQL.** Always use DB API placeholders or the query builder.
@@ -79,6 +85,7 @@ These references define the team standards for **Drupal 12 (and Drupal 11.5) + P
 - **Every Kernel, Functional and FunctionalJavascript test class carries `#[RunTestsInSeparateProcesses]`.**
 
 ### Deployment
-- Standard post-deploy sequence: `drush deploy` (equivalent to `drush updb && drush config:import && drush cr`)
+- Standard post-deploy sequence: `dr deploy` on Drupal 12 (Drush 15), `drush deploy` on Drupal 11 (Drush 13); both run database updates, config import and a cache rebuild
+- **CLI commands are `#[AsCommand]` classes in `src/Command/`.** Drush 15 reads nothing else and has no `drush` executable.
 - **Disable on production:** `views_ui`, `devel`, `dblog`. Use `syslog` instead of `dblog`.
 - **Always back up the database before any production deployment.**

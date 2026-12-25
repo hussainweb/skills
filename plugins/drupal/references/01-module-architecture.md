@@ -1,22 +1,22 @@
 # Module Architecture
 
-## System Requirements (Drupal 12)
+## System Requirements
 
-| Requirement | Drupal 12 minimum | Notes |
-|---|---|---|
-| PHP | 8.5.0 | Drupal 11.x runs on 8.3+; write code that works on 8.5 |
-| MySQL | 8.0 | |
-| MariaDB | 10.11 | |
-| PostgreSQL | 18 | |
-| SQLite | 3.45 with json1 | |
-| Composer | 2 (latest 2.x) | |
-| Symfony | 8.1 | `symfony/runtime` bootstraps `index.php` |
-| Twig | 3.28+ | Drupal 12 stays on Twig 3 |
-| PHPUnit | 12.5 | Annotations no longer work; attributes only |
-| Drush | 13.x today; 14.x in development for Drupal 12 | Core also ships the `dr` CLI since 11.4 |
-| Node.js | 24 | Only for core front-end development |
+| Requirement | Drupal 11.5 | Drupal 12.0 | Notes |
+|---|---|---|---|
+| PHP | 8.3 (8.4 recommended) | 8.5.0 (8.5.13 recommended) | Write code that runs on both: nothing newer than PHP 8.3 syntax unless the module is `^12` only |
+| MySQL | 8.0 | 8.0 | |
+| MariaDB | 10.6 | 10.11 | |
+| PostgreSQL | 16 | 18 | |
+| SQLite | 3.45 with json1 | 3.45 with json1 | |
+| Composer | 2 | 2 (`drupal/core-dev` needs 2.10.3+) | |
+| Symfony | 7.4 | 8.2 | `symfony/runtime` bootstraps `index.php` |
+| Twig | 3.31+ | 3.31+ | Both stay on Twig 3 |
+| PHPUnit | 11.5 | 12.5 | PHPUnit 12 reads attributes only |
+| Drush | 13, or 15 | 15 | Drush 15 has no `drush` executable: its commands run through core's `dr` (see `13-deployment.md`) |
+| Node.js | | 24 | Only for core front-end development |
 
-Drupal 12.0.0 ships in the week of 7 December 2026 alongside 11.5.0. Sites must be on 11.4.0 or later (11.5 strongly recommended) before updating. Hosting Drupal in production on Windows is deprecated.
+Drupal 12.0.0 was released on 11 December 2026, a day after 11.5.0. A site must be on 11.5 before it updates to 12. Drupal 11 is supported until early December 2028, with 11.7 as its last minor; 11.5.x and 12.0.x get security fixes until 18 August 2027. Production hosting on Windows is not supported in Drupal 12.
 
 ## Module Directory Structure
 
@@ -39,8 +39,7 @@ my_module/
 ├── src/                         # PSR-4 root → namespace \Drupal\my_module
 │   ├── Hook/                    # #[Hook] classes — ALL hook implementations live here
 │   ├── Install/Requirements/    # InstallRequirementsInterface (replaces hook_requirements('install'))
-│   ├── Command/                 # #[AsCommand] classes for the core `dr` CLI
-│   ├── Drush/Commands/          # Drush 13 commands (if the project uses Drush)
+│   ├── Command/                 # #[AsCommand] classes: run by `dr` (core 11.4+) and so by Drush 15
 │   ├── Controller/
 │   ├── Form/
 │   ├── Plugin/
@@ -67,7 +66,7 @@ my_module/
     └── modules/                 # Test-helper sub-modules
 ```
 
-**There is no `my_module.module` file.** The `.module` extension is deprecated in Drupal 11.5 and stops being autoloaded in Drupal 13. Every hook is a `#[Hook]` method (see `14-oop-hooks.md`); helpers become services or methods. If an existing module still has one, it must contain nothing but `#[LegacyHook]` shims, and only when the module supports Drupal < 11.1.
+**There is no `my_module.module` file.** The `.module` extension is deprecated in Drupal 11.5 and stops being autoloaded in Drupal 13. Every hook is a `#[Hook]` method (see `14-oop-hooks.md`); helpers become services or methods. An existing module that still has one has not finished its conversion.
 
 ## Required info.yml
 
@@ -180,22 +179,24 @@ Prefer `#[HookDependsOnModule]` over a submodule when the only purpose is "imple
 
 **Themes removed from core:** `claro`, `olivero`, `stable9`. All three exist as contrib projects. Core now ships `default_admin` (the new default front-end and admin theme in the Standard profile), `stark` and `starterkit_theme`.
 
-**Previously removed (10.0 / 11.0):** `aggregator`, `book`, `color`, `forum`, `hal`, `quickedit`, `rdf`, `statistics`, `tour`, `tracker`, `actions_ui`, CKEditor 4, Bartik, Seven, Classy, Stable, `authorize.php` and the module upload UI.
+**Removed in earlier majors (10.0 / 11.0):** listed in `archive/drupal-10-and-older.md`. A dependency on `book`, `forum`, `statistics`, `tour`, `tracker` or `actions_ui` needs the contrib project on Drupal 11 already.
 
 **Still in core but under discussion for a later major:** `announcements_feed`, Block UI, `comment`, `layout_builder`, `rest`. Do not build new features on those assumptions either way; check drupal.org/docs/core-modules-and-themes/deprecated-and-obsolete before depending on a core module.
 
 **Other Drupal 12 behaviour changes to know:**
 - Default password hashing is argon2id (bcrypt via the `password.algorithm: 2y` container parameter).
 - HTML5 client-side form validation is off by default (`$settings['enable_html5_validation']`, removed in 13).
+- Core methods now declare `: void`; a subclass overriding one without the return type is a fatal error.
+- A custom plugin manager that passes only an annotation class throws; pass an attribute class.
 - `hook_hook_info()` and `hook_module_implements_alter()` are gone; procedural hooks in `.inc` files are ignored.
-- The installer no longer offers profile selection; Umami is hidden; the Standard profile has no Article/Page content types since 11.4.
+- The installer no longer offers profile selection; Umami is hidden; the Standard profile has no Article/Page content types since 11.4 and its front page is `/admin/welcome`.
 - PHPStan in core flags `md5()`, `sha1()`, `crc32()` and weak `hash()` algorithms; use `hash('xxh3', ...)` for non-cryptographic hashing and `Crypt` for the rest.
 
 ## Contrib Module Evaluation Order
 
 1. **Drupal core** (most stable, best-maintained, zero upgrade risk)
 2. **Core Recipes** (declarative, one-time configuration packages; prefer over distributions)
-3. **Contrib modules** on drupal.org. Check: well-adopted, actively maintained, declares `^12` compatibility (or has a Drupal 12 issue with a tested merge request)
+3. **Contrib modules** on drupal.org. Check: well-adopted, actively maintained, declares `^12` compatibility (or has a Drupal 12 issue with a tested merge request). Several widely used projects had no Drupal 12 release in December 2026, so check before promising one
 4. **Custom code**, only for unique business logic, third-party integrations, specific company requirements
 
 Never jump to custom code before exhausting core and contrib options.

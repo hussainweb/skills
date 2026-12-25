@@ -1,6 +1,6 @@
-# Modern PHP (8.1–8.5) in Drupal 12
+# Modern PHP (8.1–8.5) in Drupal 11 and 12
 
-Drupal 12 requires PHP 8.5.0; Drupal 11.x runs on 8.3+. Write every new line for 8.5 and use modern PHP features consistently. They are not optional style preferences, they are the current coding standard in Drupal core and contrib. Start each file with `declare(strict_types=1);`.
+Drupal 12 requires PHP 8.5.0; Drupal 11.x runs on 8.3+. Code declared `^11.5 || ^12` has to parse on PHP 8.3, so keep 8.4 and 8.5 syntax (property hooks, asymmetric visibility, the pipe operator, closures in constant expressions) for code that is `^12` only. Everything up to 8.3 is the standard everywhere, in core and contrib alike, not an optional style preference. Start each file with `declare(strict_types=1);`.
 
 ---
 
@@ -9,7 +9,7 @@ Drupal 12 requires PHP 8.5.0; Drupal 11.x runs on 8.3+. Write every new line for
 **The standard pattern for all injectable classes.** Eliminates separate property declarations and `$this->x = $x` boilerplate.
 
 ```php
-// OLD — Drupal 8/9 style (do not write new code this way)
+// OLD — pre-PHP 8 style (do not write new code this way)
 class MyService {
   protected EntityTypeManagerInterface $entityTypeManager;
   protected ConfigFactoryInterface $configFactory;
@@ -230,7 +230,7 @@ $form['#validate'][] = $this->validate(...);
 
 ---
 
-## PHP 8.4: New Array Functions
+## PHP 8.4: New Array Functions (`^12`-only code)
 
 Available on every supported Drupal 12 platform. These functions replace verbose `array_filter` + `array_values` patterns:
 
@@ -253,7 +253,7 @@ $allPublished = array_all($nodes, fn($node) => $node->isPublished());
 
 ---
 
-## PHP 8.4: Property Hooks
+## PHP 8.4: Property Hooks (`^12`-only code)
 
 Property hooks allow computed get/set logic on class properties without wrapping in methods. Core barely uses them yet, but they are fine in custom value objects and DTOs. Do not use them on entity classes or plugins: those rely on magic `__get`/`__set` and typed-data wrappers that property hooks bypass.
 
@@ -274,7 +274,7 @@ class Product {
 
 ---
 
-## PHP 8.4: Asymmetric Visibility
+## PHP 8.4: Asymmetric Visibility (`^12`-only code)
 
 Allows different visibility for read vs write without `readonly`:
 
@@ -290,9 +290,9 @@ class EntityBase {
 
 ---
 
-## PHP 8.5: `#[Deprecated]` Native Attribute
+## PHP 8.4: `#[Deprecated]` Native Attribute (`^12`-only code)
 
-PHP 8.5 introduces a native `#[Deprecated]` attribute that replaces `@deprecated` PHPDoc tags with a machine-enforceable declaration. Using it causes PHP to emit `E_USER_DEPRECATED` automatically whenever the decorated symbol is called — no manual `trigger_error()` needed.
+PHP 8.4 introduced a native `#[Deprecated]` attribute that replaces `@deprecated` PHPDoc tags with a machine-enforceable declaration. Using it causes PHP to emit `E_USER_DEPRECATED` automatically whenever the decorated symbol is called — no manual `trigger_error()` needed.
 
 ```php
 use Deprecated;
@@ -303,7 +303,7 @@ class MyService {
   /** @deprecated Use processV2() instead. */
   public function process(string $id): void {}
 
-  // PHP 8.5: runtime deprecation notice on every call
+  // PHP 8.4+: runtime deprecation notice on every call
   #[Deprecated(
     message: 'Use processV2() instead.',
     since: '2.0',
@@ -328,7 +328,7 @@ public function legacyHandle(): void {}
 
 ---
 
-## PHP 8.5: `array_first()` and `array_last()`
+## PHP 8.5: `array_first()` and `array_last()` (`^12`-only code)
 
 Retrieves the first or last element of an array without resetting the internal array pointer (unlike `reset()`/`end()`):
 
@@ -397,6 +397,6 @@ public function fail(): never {
 | Transform an array | `array_map($this->fn(...), $items)` with first-class callable |
 | Find first match in array | `array_find()` (PHP 8.4) |
 | First/last element of array | `array_first()` / `array_last()` (PHP 8.5) |
-| Mark symbol as deprecated | `#[Deprecated(...)]` attribute (PHP 8.5) |
+| Mark symbol as deprecated | `#[Deprecated(...)]` attribute (PHP 8.4) |
 | Value object / DTO | `readonly class` (PHP 8.2) |
 | Testing coverage annotation | `#[CoversClass(...)]` attribute (PHPUnit 12; docblock `@covers` is ignored) |

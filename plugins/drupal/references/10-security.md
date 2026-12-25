@@ -236,7 +236,7 @@ The Drupal status page (`/admin/reports/status`) warns if this is not configured
 
 ## Hashing and Randomness
 
-Drupal 12's PHPStan configuration reports `md5()`, `sha1()`, `crc32()` and `hash()` with weak algorithms as errors, and `uniqid()` is never acceptable for tokens.
+Drupal 12's PHPStan configuration reports `md5()`, `sha1()`, `crc32()` and `hash()` with weak algorithms as errors. `uniqid()` is not on that list but is never acceptable for tokens either.
 
 ```php
 use Drupal\Component\Utility\Crypt;

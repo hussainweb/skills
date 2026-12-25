@@ -9,13 +9,13 @@
 | Functional | `BrowserTestBase` | Full Drupal install, browser emulation | Testing UI, routes, forms, access, full page rendering |
 | FunctionalJavascript | `WebDriverTestBase` | Full install + Chrome/Selenium | Testing JavaScript, AJAX, dynamic UI |
 
-**Drupal 12 requires PHPUnit 12.5.** Drupal 11.2–11.5 run PHPUnit 11. Simpletest is long gone; everything is PHPUnit.
+**Drupal 12 requires PHPUnit 12.5** (`drupal/core-dev` 12 pins `^12.5.22`). Drupal 11.5 runs PHPUnit 11.5. Tests written to the rules below pass on both. Simpletest is long gone; everything is PHPUnit.
 
 ### PHPUnit 12 Rules That Break Old Tests
 
 - **Docblock annotations are ignored.** `@group`, `@covers`, `@dataProvider`, `@runInSeparateProcess` do nothing. A test with only annotations silently loses its group and data providers. Use `#[Group]`, `#[CoversClass]`/`#[CoversMethod]`, `#[DataProvider]`.
 - **`#[RunTestsInSeparateProcesses]` is required on every concrete Kernel, Functional and FunctionalJavascript test class** (since 11.3). Base classes can no longer force isolation through their constructor.
-- `setUp()`, `tearDown()` and all test methods declare `: void`.
+- `setUp()`, `tearDown()` and all test methods declare `: void`. Core's own methods declare it natively in 12, so an override without it is a fatal error, not a notice.
 - Data provider methods are `public static`.
 - Missing native return types on methods that implement a core interface are reported as deprecations by the test runner (12.0).
 - `TestRequirementsTrait::getDrupalRoot()` is deprecated; use `$this->root`.
@@ -167,7 +167,7 @@ final class TeamCleanerTest extends KernelTestBase {
 - `installConfig(['module'])` imports default config from `config/install/`
 - `installModules(['module'])` installs additional modules
 
-### Shared Environment (12.0+, Optional; Default in 13)
+### Shared Environment (11.5+, Optional; Default in 13)
 
 `#[ShareEnvironment]` builds the database once per test class instead of once per method. Schema and config installation move to `setUpEnvironment()`; per-method state stays in `setUp()`; `resetEnvironment()` undoes anything a method changed. Opt in for slow kernel tests whose methods do not depend on a pristine database:
 

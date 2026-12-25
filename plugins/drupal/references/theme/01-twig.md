@@ -124,7 +124,7 @@ With debug on, HTML comments show active template and all available suggestions:
 
 Never leave `debug: true` in production — it leaks internal template structure.
 
-Drupal 12 stays on Twig 3 (3.28+). Templates written for Twig 2 syntax (`{% filter %}`, `{% spaceless %}`, `sameas`, `divisibleby`) have been broken since Drupal 10; flag them as critical, not as style.
+Drupal 11.5 and 12 are both on Twig 3 (3.31+). Twig 2 syntax (`{% filter %}`, `{% spaceless %}`, `sameas`, `divisibleby`) does not compile on Twig 3; flag it as critical, not as style.
 
 ## Template Organization
 

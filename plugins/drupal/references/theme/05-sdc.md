@@ -47,7 +47,7 @@ slots:
 
 **Props** are primitive values passed explicitly. **Slots** are Twig render arrays — content that can be any renderable Drupal markup.
 
-The `$schema` URL that pointed at `core/modules/sdc/src/metadata.schema.json` is stale: the `sdc` module has been an empty stub since 10.3 and the schema lives at `core/assets/schemas/v1/metadata.schema.json`. Flag the old URL; editors lose validation and autocomplete.
+The `$schema` URL that pointed at `core/modules/sdc/src/metadata.schema.json` is stale: SDC lives in the core theme system, not in an `sdc` module, and the schema is at `core/assets/schemas/v1/metadata.schema.json`. Flag the old URL; editors lose validation and autocomplete.
 
 ### Slot Expectations and Cardinality (12.0+)
 

@@ -1,6 +1,8 @@
 # Major Version Upgrade Workflow
 
-A generic, repeatable workflow for upgrading Drupal from one major version to the next (e.g., 10→11, 11→12). The same pattern has applied to every major upgrade since Drupal 8→9. Drupal 11 → 12 specifics are called out inline; the full verified list of 12.0 changes is in `16-drupal-12-changes.md`.
+A repeatable workflow for upgrading Drupal from one major version to the next, written around Drupal 11 → 12. The phases are the same for every major; the Drupal 12 specifics are called out inline, and the full verified list of 12.0 changes is in `16-drupal-12-changes.md`. For a site still on Drupal 10 or older, read `archive/drupal-10-and-older.md` first: it has to reach 11 before any of the Drupal 12 steps apply.
+
+Commands in Phases 1 and 2 run on Drupal 11 and are written for Drush 13 (`drush`). From the Composer update in Phase 3 onwards the site is on Drush 15, where the same commands run through core's `dr`. A site that moves to Drush 15 while still on 11.5 uses `dr` throughout (`dr ex:install` and `dr ex:uninstall` in place of `drush en` and `drush pmu`).
 
 ---
 
@@ -10,7 +12,7 @@ A generic, repeatable workflow for upgrading Drupal from one major version to th
 
 ### 1.1 Update to the latest minor patch
 
-The last minor of the current major is the bridge to the next. It contains all deprecation notices that tell you what will break. For Drupal 12 the bridge is **11.5**; 11.4.0 is the hard minimum because 12.0 removed every core update hook older than that.
+The last minor of the current major is the bridge to the next. It contains all deprecation notices that tell you what will break. For Drupal 12 the bridge is **11.5**, and it is also the required minimum: the 12.0.0 release notes say a site must be on 11.5 or higher before it updates.
 
 ```bash
 composer update "drupal/core-*" --with-all-dependencies
@@ -21,15 +23,16 @@ drush updatedb && drush cr
 
 Every major version raises minimum versions of PHP, database server, and Composer. Before touching code, verify that your hosting environment meets the target requirements. Check drupal.org release notes for the exact matrix.
 
-| | Drupal 11 | Drupal 12 |
+| | Drupal 11.5 | Drupal 12 |
 |---|---|---|
 | PHP | 8.3+ | **8.5+** |
+| Symfony / Twig | 7.4 / 3.31 | **8.2** / 3.31 |
 | MySQL / MariaDB | 8.0 / 10.6 | 8.0 / **10.11** |
 | PostgreSQL | 16 | **18** |
 | SQLite | 3.45 | 3.45 |
-| Drush | 12 / 13 | 13.x now, 14.x in development |
+| Drush | 13, or 15 | **15** (Drush 13 conflicts with core 12; commands run as `dr`, not `drush`) |
 | PHPUnit (for test suites) | 11 | **12.5** |
-| Windows production hosting | supported | deprecated |
+| Windows production hosting | supported | not supported |
 
 ```bash
 php -v                    # PHP version
@@ -54,13 +57,9 @@ Export the report. This is your work backlog.
 ### 1.4 Run static analysis
 
 ```bash
-# PHPStan approach (preferred for CI integration)
-composer require --dev mglaman/phpstan-drupal phpstan/phpstan-deprecation-rules
+# Skip the require when drupal/core-dev is installed: it brings all three
+composer require --dev mglaman/phpstan-drupal phpstan/phpstan-deprecation-rules phpstan/extension-installer
 vendor/bin/phpstan analyse web/modules/custom web/themes/custom --level 2
-
-# Or the simpler drupal-check
-composer require --dev mglaman/drupal-check
-vendor/bin/drupal-check web/modules/custom web/themes/custom
 ```
 
 For Drupal 12 add core's own rules to `phpstan.neon` so PHPUnit annotations and weak hashes are caught before the upgrade:
@@ -105,12 +104,13 @@ For each contrib module:
 ### 2.1 Run Drupal Rector
 
 ```bash
-composer require --dev drupal/rector
+composer require --dev palantirnet/drupal-rector
 ```
 
 Create `rector.php` at the project root:
 
 ```php
+use DrupalRector\Set\Drupal12SetList;
 use DrupalRector\Set\DrupalSetList;
 use Rector\Config\RectorConfig;
 
@@ -120,12 +120,15 @@ return RectorConfig::configure()
         __DIR__ . '/web/themes/custom',
     ])
     ->withSets([
-        // Use the set for your TARGET version:
-        DrupalSetList::DRUPAL_12,
+        // Deprecations removed in or before the target version:
+        Drupal12SetList::DRUPAL_12,
+        // Procedural hooks to #[Hook] classes. Run it on its own first and
+        // review the result before adding the set above.
+        DrupalSetList::HOOK_CONVERT,
     ]);
 ```
 
-Rector covers deprecated function and method calls. For the hook conversion, core publishes a separate Rector rule and DDEV script (linked from the `.module` deprecation change record, drupal.org/node/3619765); it converts functions that carry a correct `Implements hook_NAME().` docblock into `#[Hook]` methods. Review the generated classes: injected services, ordering and `.inc` includes still need a human.
+Rector covers deprecated function and method calls. The hook converter turns functions that carry a correct `Implements hook_NAME().` docblock into `#[Hook]` methods (background in the `.module` deprecation change record, drupal.org/node/3619765). Review the generated classes: injected services, ordering and `.inc` includes still need a human.
 
 ```bash
 # Preview changes
@@ -154,10 +157,10 @@ Work through the Upgrade Status report item by item. For each deprecation:
 These three areas are where Drupal 12 differs most from earlier majors, and all three can be finished on 11.5 with no behaviour change:
 
 1. **Hooks.** Move every procedural hook into `#[Hook]` classes under `src/Hook/` (modules) or `THEME/src/Hook/` (themes), then delete the `.module` / `.theme` / `theme-settings.php` files. Replace `hook_module_implements_alter()` with `order:` / `#[ReorderHook]` / `#[RemoveHook]`, `hook_hook_info()` includes with hook classes, and `hook_requirements()` with `InstallRequirementsInterface` plus `runtime_requirements` / `update_requirements` hooks. Hooks that remain in `.inc` files do not run on 12. See `14-oop-hooks.md`.
-2. **Plugin managers.** Every custom `DefaultPluginManager` subclass must pass an attribute class; convert `src/Annotation/*` to `src/Attribute/*` and the plugin classes from `@Annotation` to `#[Attribute]`. See `03-plugins.md`.
+2. **Plugin managers.** A custom `DefaultPluginManager` subclass that passes only an annotation class throws on 12; pass an attribute class, convert `src/Annotation/*` to `src/Attribute/*` and the plugin classes from `@Annotation` to `#[Attribute]`. See `03-plugins.md`.
 3. **Tests.** Convert `@group`/`@covers`/`@dataProvider` to attributes, add `#[RunTestsInSeparateProcesses]` to every Kernel/Functional/FunctionalJavascript class, make data providers static, replace `SYMFONY_DEPRECATIONS_HELPER` with the `DeprecationHandler` extension in `phpunit.xml`, and add return types wherever a core interface is implemented. See `12-testing.md`.
 
-Also sweep for the removed and deprecated functions listed in `16-drupal-12-changes.md` (`drupal_static()`, `check_markup()`, `hide()`/`show()`, `user_role_grant_permissions()`, `node_access_rebuild()`, implicit transaction commits, weak hash functions).
+Add `: void` to every method that overrides a core method which now declares it (a missing one is a fatal error on 12, and the test runner reports it as a deprecation on 11.5). Also sweep for the deprecated functions listed in `16-drupal-12-changes.md`; they still run on 12 and go in 13, so they are debt, not blockers (`drupal_static()`, `check_markup()`, `hide()`/`show()`, `user_role_grant_permissions()`, `node_access_rebuild()`, implicit transaction commits, weak hash functions).
 
 ### 2.4 Update `core_version_requirement`
 
@@ -169,17 +172,15 @@ core_version_requirement: ^11.5 || ^12
 
 Pin the old-side minor to the oldest release that has every API the code uses (11.3 for OOP theme hooks, 11.4 for `#[Route]`, 11.5 for `#[HookDependsOnModule]`).
 
-### 2.5 Migrate text editors (if applicable)
+### 2.5 Custom CKEditor 5 plugins (if applicable)
 
-If the target version removes a text editor (CKEditor 4 was removed in D11), migrate while still on the current major where the migration path exists. Drupal 12 keeps CKEditor 5 but switches it from DLL builds to UMD builds; custom CKEditor 5 plugins built against the DLL manifest need rebuilding.
-
-Custom editor plugins will need to be rewritten for the new editor's API. Plan time for this.
+Drupal 12 deprecates CKEditor 5 DLL builds (and `CKEditor5.dll()`) in favour of UMD builds; they still load on 12 and are removed in 13. Custom CKEditor 5 plugins built against the DLL manifest keep working through the upgrade, so this is not a blocker: schedule the rebuild after the upgrade, before Drupal 13.
 
 ### 2.6 Migrate themes (if applicable)
 
 If the target version removes themes your site depends on (base themes or admin themes), migrate while still on the current major. **Drupal 12 removes Olivero, Claro and Stable 9** and ships Default Admin (`default_admin`) as the default admin and front-end theme.
 
-**If using a removed base theme (Olivero, Claro, Stable 9; earlier Classy, Stable):**
+**If using a removed base theme (Olivero, Claro, Stable 9):**
 - Option A: Require the contrib version of the removed theme before the core update (`composer require drupal/olivero`, `drupal/claro`, `drupal/stable9`). Short-term bridge; the contrib copies are maintained but no longer evolve with core.
 - Option B: Generate a standalone theme using Starterkit and port your customisations:
   ```bash
@@ -253,31 +254,29 @@ composer config allow-plugins.symfony/runtime true
 composer config platform.php 8.5.0
 
 composer require \
-  drupal/core-recommended:^NEXT \
-  drupal/core-composer-scaffold:^NEXT \
-  drupal/core-project-message:^NEXT \
+  drupal/core-recommended:^12 \
+  drupal/core-composer-scaffold:^12 \
+  drupal/core-project-message:^12 \
   --no-update
 
 # If drupal/core is listed explicitly, drop it; core-recommended pulls it in:
 composer remove drupal/core --no-update
 
 # If using core-dev for testing (required on 12: packaged core no longer ships its tests):
-composer require drupal/core-dev:^NEXT --dev --no-update
+composer require drupal/core-dev:^12 --dev --no-update
 
-# Drush: the newest 13.x, or 14.x once it has a release for Drupal 12
-composer require drush/drush --no-update
+# Drush 15 is the only Drush for Drupal 12 (it also runs on 11.5)
+composer require drush/drush:^15 --no-update
 
 # Execute the update
 composer update --dry-run
 composer update
 ```
 
-Replace `^NEXT` with the target version constraint (e.g., `^11`, `^12`).
-
 If Composer reports dependency conflicts:
 ```bash
 # Diagnose what is blocking:
-composer why-not drupal/core:^NEXT
+composer why-not drupal/core:^12
 
 # Reset every direct constraint to "whatever resolves" and retry (last resort):
 composer show --no-dev --direct --name-only | xargs composer require --no-update
@@ -287,15 +286,19 @@ Use the Drupal Lenient Composer endpoint (`mglaman/composer-drupal-lenient`) for
 
 ### 3.3 Run database updates
 
+From here on the site runs Drush 15, whose commands go through core's `dr`. The `drush` executable now only prints a pointer to `dr` and exits with an error, so update deploy scripts, CI jobs and cron entries in the same change.
+
 ```bash
-drush updatedb
-drush cr
+vendor/bin/dr updatedb
+vendor/bin/dr cache:rebuild
 ```
+
+Module commands in `src/Drush/Commands/` do not load under Drush 15; port them to `src/Command/` (see `13-deployment.md`). Site aliases, `sql:sync` and `rsync` are not in Drush 15.0.0; replace them with SSH and `dr sql:dump`.
 
 ### 3.4 Export and review configuration
 
 ```bash
-drush config:export
+vendor/bin/dr config:export
 git diff config/
 ```
 
@@ -303,10 +306,10 @@ Review any config changes introduced by core update hooks. Clean up orphaned con
 
 ```bash
 # If a removed module left stale config:
-drush config:delete module_name.settings
+vendor/bin/dr config:delete module_name.settings
 ```
 
-Drupal 12 specifics to check in the diff: `system.theme` (if it pointed at Olivero/Claro and the contrib copies are not installed), `core.extension` (removed modules must be absent), and `robots.txt` customisations (`Disallow: /search?` and `/index.php/search?` were added in 11.4).
+Drupal 12 specifics to check in the diff: `system.theme` (if it pointed at Olivero/Claro and the contrib copies are not installed), `core.extension` (removed modules must be absent), and `robots.txt` (the `/search?` rules added in 11.4 are gone from the scaffolded file in 12; keep them by hand if the contrib Search module stays).
 
 ### 3.5 Smoke test
 
@@ -325,6 +328,7 @@ Verify critical functionality:
 - [ ] (12.0) Users can still log in: argon2id is now the default hash, bcrypt hashes are rehashed on login; if PHP lacks argon2, set `password.algorithm: 2y`
 - [ ] (12.0) Forms behave with HTML5 validation off; nothing relied on the browser blocking a submit
 - [ ] (12.0) Admin UI renders in Default Admin (or contrib Claro) and the navigation works without Toolbar
+- [ ] (12.0) Deploy scripts, CI and cron call `dr`, not `drush`
 
 ---
 
@@ -342,6 +346,7 @@ Verify critical functionality:
 ### 4.2 Deployment sequence
 
 ```bash
+# Production still runs the old code here: Drupal 11 with Drush 13.
 # Enable maintenance mode
 drush state:set system.maintenance_mode 1 --input-format=integer
 drush cr
@@ -355,21 +360,16 @@ drush sql:dump --gzip > /path/to/prod-backup-pre-upgrade.sql.gz
 # Install Composer dependencies from lock file
 composer install --no-dev
 
-# Run database updates
-drush updatedb
-
-# Import configuration
-drush config:import
-
-# Clear caches
-drush cr
+# The new code is Drupal 12 with Drush 15: commands run through dr.
+vendor/bin/dr updatedb
+vendor/bin/dr config:import
+vendor/bin/dr cache:rebuild
 
 # Disable maintenance mode
-drush state:set system.maintenance_mode 0 --input-format=integer
-drush cr
+vendor/bin/dr maint:disable
 ```
 
-Or replace the `updatedb` + `config:import` + `cr` sequence with `drush deploy`.
+Or replace the `updatedb` + `config:import` + `cache:rebuild` sequence with `vendor/bin/dr deploy`.
 
 ### 4.3 Post-deployment
 
@@ -384,15 +384,13 @@ Or replace the `updatedb` + `config:import` + `cr` sequence with `drush deploy`.
 If the upgrade fails in production:
 
 ```bash
-# Restore the database
-drush sql:drop
-drush sql:cli < /path/to/prod-backup-pre-upgrade.sql.gz
-
-# Restore the code to the previous version
+# Restore the code to the previous version first, so the CLI matches it
 git checkout tags/pre-upgrade-tag
-
-# Install old dependencies
 composer install --no-dev
+
+# Restore the database (Drupal 11 code again, so this is Drush 13)
+drush sql:drop
+gunzip -c /path/to/prod-backup-pre-upgrade.sql.gz | drush sql:cli
 
 # Clear caches
 drush cr
@@ -420,13 +418,16 @@ After a successful upgrade, establish habits that make the next major upgrade tr
 |---|---|---|
 | White screen | PHP version mismatch or missing class | Check PHP error log; verify PHP version meets target requirements |
 | "Class not found" | Deprecated class removed in new major | Search change records for the class name; replace with successor |
-| Config schema errors | Orphaned config from removed module | `drush config:delete module_name.settings` |
+| Config schema errors | Orphaned config from removed module | `dr config:delete module_name.settings` |
+| `drush: Instead of calling drush, call dr` and a failed deploy | Drush 15 has no `drush` command | Replace `drush` with `vendor/bin/dr` in scripts; write command names in full |
+| A custom `drush` command is missing | It lives in `src/Drush/Commands/`, which Drush 15 does not read | Port it to an `#[AsCommand]` class in `src/Command/` |
+| Fatal: declaration must be compatible with `...: void` | A core method gained a native `void` return type | Add `: void` to the override |
 | Twig errors | Deprecated syntax in templates | Check for `{% filter %}` (use `{% apply %}`), `spaceless` tag, `sameas` |
-| Composer conflicts | Contrib module pinning old core dependency | `composer why-not drupal/core:^NEXT` to diagnose |
+| Composer conflicts | Contrib module pinning old core dependency | `composer why-not drupal/core:^12` to diagnose |
 | Missing module | Core module moved to contrib | `composer require drupal/module_name` |
 | Hook silently stopped firing | Hook lives in an `.inc` file, or `hook_module_implements_alter()` was doing the ordering | Move into a `#[Hook]` class; use `order:` / `#[ReorderHook]` |
 | "Class ... does not exist" for a theme function | `.theme` include renamed or hook class namespace wrong | Hook classes must be in `Drupal\THEME\Hook`; includes must be `.theme`/`.inc` (11.x) or converted (12) |
-| Fatal in a custom plugin manager | No attribute class passed to `DefaultPluginManager` | Add `src/Attribute/*` and pass it as the fifth constructor argument |
+| `InvalidArgumentException: ... only supports annotation-based discovery` | A custom plugin manager passes an annotation class and no attribute class | Add `src/Attribute/*` and pass it as the fifth constructor argument |
 | Test suite runs zero tests or ignores groups | Annotation-only test metadata under PHPUnit 12 | Convert to `#[Group]`, `#[CoversClass]`, `#[DataProvider]` |
 | `composer install` fails on a plugin | `symfony/runtime` not in `allow-plugins` | `composer config allow-plugins.symfony/runtime true` |
 | Front-end theme is Stark after update | Olivero removed, contrib copy not installed | `composer require drupal/olivero` then re-enable, or switch to a Starterkit theme |

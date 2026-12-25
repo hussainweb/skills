@@ -1,15 +1,15 @@
 ---
 name: drupal-new-module
-description: Scaffold a new Drupal 12 module following team standards - correct directory structure, PSR-4 namespaces, PHP 8.5 patterns, OOP hooks with no .module file, attribute-based plugins and routes, and proper service definitions. Use this skill whenever someone wants to create a new Drupal module, add a plugin type, create a custom entity, or start a new Drupal component from scratch.
+description: Scaffold a new Drupal module for Drupal 11 and 12 following team standards - correct directory structure, PSR-4 namespaces, modern PHP patterns, OOP hooks with no .module file, attribute-based plugins and routes, and proper service definitions. Use this skill whenever someone wants to create a new Drupal module, add a plugin type, create a custom entity, or start a new Drupal component from scratch.
 allowed-tools: Read, Write, Bash
 argument-hint: "<module-name> <brief description of what it does>"
 ---
 
-# Scaffold a New Drupal 12 Module
+# Scaffold a New Drupal Module (Drupal 11 and 12)
 
 You are creating a new Drupal module that follows this team's coding standards. Getting the structure right from the start prevents a class of technical debt — wrong namespaces, missing service definitions, procedural hooks in a `.module` file that Drupal 13 will stop loading, and missing config schemas all compound over time.
 
-Target: Drupal 12 (released December 2026) with Drupal 11.5 as the bridge, PHP 8.5, PHPUnit 12. Everything generated must also run on Drupal 11.5.
+Target: Drupal 12.0 (released 11 December 2026; PHP 8.5, PHPUnit 12, Drush 15 run as `dr`) and Drupal 11.5 (PHP 8.3+, PHPUnit 11). Everything generated must run on both, so use PHP syntax up to 8.3 only, unless the user asks for a `^12`-only module.
 
 **References library:** `../../references/` from this skill's directory. That is the plugin's shared `references/` folder, which all four Drupal skills read; the file names below are relative to it.
 
@@ -27,16 +27,16 @@ If the user hasn't provided enough information, ask:
    - [ ] Config entity (exportable configuration)
    - [ ] Event subscribers
    - [ ] Hooks (node presave, entity insert, form alter, etc.)
-   - [ ] CLI commands (Drush and/or the core `dr` CLI)
+   - [ ] CLI commands (run by core's `dr`, and so by Drush 15)
    - [ ] Tests
-4. **Minimum Drupal version the site runs** — default to `^11.5 || ^12`; only lower it if the site is still on 11.3/11.4 and the module avoids the newer APIs
+4. **Drupal version the site runs** — default to `^11.5 || ^12`; lower the floor only if the site is still on 11.4 and the module avoids 11.5 APIs; use `^12` alone only when asked. Never add `^10`
 
 ## Step 2: Load relevant reference files
 
 Always read these before generating:
 - `01-module-architecture.md` — structure, info.yml, naming conventions, what Drupal 12 removed
 - `14-oop-hooks.md` — every hook is OOP; `.module` files are deprecated
-- `15-modern-php.md` — PHP 8.5 patterns that apply to all generated code
+- `15-modern-php.md` — PHP patterns that apply to all generated code, and which ones need `^12`-only code
 
 Then read the relevant component references:
 - `02-services-dependency-injection.md` — if services are needed
@@ -46,7 +46,7 @@ Then read the relevant component references:
 - `06-forms.md` — if forms are needed
 - `07-database.md` — if custom tables are needed (schema definition objects)
 - `12-testing.md` — if tests are needed (PHPUnit 12 attributes)
-- `13-deployment.md` — if Drush or `dr` commands are needed
+- `13-deployment.md` — if CLI commands are needed
 - `16-drupal-12-changes.md` — when unsure whether an API still exists in Drupal 12
 
 ## Step 3: Generate the module
@@ -73,7 +73,7 @@ dependencies: []
 
 - `[module_name].module` — deprecated in 11.5, not autoloaded in 13. Hooks go in `src/Hook/`, helpers become services.
 - `src/Annotation/*` — plugin types use `src/Attribute/*`.
-- `drush.services.yml` — Drush 13 autowires commands.
+- `drush.services.yml` and `src/Drush/Commands/*` — Drush 15 reads neither; commands are `src/Command/` classes. Generate a `src/Drush/Commands/` class only when the user says the site is on Drupal 11 with Drush 13 and needs the command under `drush`.
 - `theme-settings.php` or `*.theme` (for themes) — same rule as `.module`.
 
 ### Conditional files
@@ -92,8 +92,7 @@ Generate these only when the module needs them:
 | Hooks | `src/Hook/[ModuleName]Hooks.php` with `#[Hook('hook_name')]` methods; auto-registered, no `services.yml` entry |
 | Requirements checks | `src/Install/Requirements/[ModuleName]Requirements.php` (install phase), `#[Hook('runtime_requirements')]` (status report) |
 | Custom DB table | `[module].install` with `hook_schema()` returning a `Schema` object |
-| Drush command | `src/Drush/Commands/[ModuleName]Commands.php` with `#[CLI\Command]` attributes and `AutowireTrait` |
-| Core `dr` command | `src/Command/[Name]Command.php` with `#[AsCommand(...)]` and `__invoke()` |
+| CLI command | `src/Command/[Name]Command.php`: invokable class with `#[AsCommand(...)]` and `__invoke()`, one class per command, logic in a service |
 | Tests | `tests/src/Unit/`, `tests/src/Kernel/`, `tests/src/Functional/` with `#[Group]` and `#[RunTestsInSeparateProcesses]` |
 | Config schema | `config/schema/[module].schema.yml` — required if module introduces any configuration |
 
@@ -183,6 +182,6 @@ public function save(): void { ... }
 
 Tell the user:
 1. What files were created and why
-2. What to do next (e.g., "Run `drush cr` after enabling the module")
+2. What to do next (e.g., "Rebuild caches after enabling the module: `dr cache:rebuild`, or `drush cr` on Drush 13")
 3. Which reference files to read for the next steps (e.g., "See `03-plugins.md` if you need to add more plugin types")
 4. Any decisions that were made on their behalf (e.g., "I used `EditorialContentEntityBase` because you mentioned publishing workflow — change to `ContentEntityBase` if you don't need revision/publishing support", or "Routes are attributes; switch to `routing.yml` if the rest of the project uses YAML")

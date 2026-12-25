@@ -1,32 +1,38 @@
 # Drupal 12 Changes Checklist
 
-Everything a reviewer, module author or upgrade engineer needs to know about what Drupal 11.x deprecated and Drupal 12.0 removed or changed. Verified against the 12.0.x branch and drupal.org change records as of October 2026 (12.0.0-beta1). Links are to the change records; confirm against `drupal.org/list-changes/drupal` if anything looks stale.
+Everything a reviewer, module author or upgrade engineer needs to know about what Drupal 11.x deprecated and Drupal 12.0 removed or changed. Verified against the 12.0.1 and 11.5.1 source, the 12.0.0 release notes and drupal.org change records in December 2026. Links are to the change records; confirm against `drupal.org/list-changes/drupal` if anything looks stale.
 
 ## Timeline
 
 | Date | Event |
 |---|---|
 | 17 Dec 2025 | 11.3.0: OOP theme hooks, `hook_requirements()` deprecated, native HTMX, Navigation stable |
-| Jun 2026 | 11.4.0: `dr` CLI, `#[Route]` attributes, `symfony/runtime`, `check_markup()` deprecated |
-| Sep 2026 | 11.5.0-beta1 and 12.0.0-beta1: `.module`/`.theme`/`.profile` deprecated |
-| Week of 9 Nov 2026 | 12.0.0-rc1 and 11.5.0-rc1 |
-| Week of 7 Dec 2026 | **12.0.0 and 11.5.0 release**; Drupal 10 end of life on 9 Dec 2026 |
-| until Drupal 13 | Drupal 11 remains supported |
+| 1 Jul 2026 | 11.4.0: `dr` CLI, `#[Route]` attributes, `symfony/runtime`, `check_markup()` deprecated |
+| 10–11 Dec 2026 | **11.5.0 and 12.0.0 released**: `.module`/`.theme`/`.profile` deprecated (11.5), removals below (12.0). Drupal 10 end of life on 11 Dec 2026 |
+| 16 Dec 2026 | 12.0.1 and 11.5.1 |
+| 21 Apr 2027 | Security support for 11.4.x ends |
+| Week of 14 Jun 2027 | 12.1.0 and 11.6.0 |
+| 18 Aug 2027 | Security support for 11.5.x and 12.0.x ends |
+| Week of 6 Dec 2027 | 12.2.0 and 11.7.0 (the last Drupal 11 minor) |
+| Early Dec 2028 | Drupal 11 end of life |
+| Early Dec 2030 | Drupal 12 end of life |
 
 ## Platform
 
-| | Drupal 11.x | Drupal 12 |
+| | Drupal 11.5 | Drupal 12.0 |
 |---|---|---|
-| PHP | 8.3+ | **8.5.0+** |
-| Symfony | 7.x | **8.1** |
-| Twig | 3.x | 3.28+ (still Twig 3) |
-| PHPUnit | 11 | **12.5** |
-| Guzzle | 7 | 8 |
+| PHP | 8.3+ (8.4 recommended) | **8.5.0+** (8.5.13 recommended) |
+| Symfony | 7.4 | **8.2** |
+| Twig | 3.31+ | 3.31+ (still Twig 3) |
+| PHPUnit | 11.5 | **12.5** |
+| Guzzle | 7 or 8 | 8 |
+| Drush | 13 (`drush`), or 15 | **15** (its commands run through `dr`; 13 does not install) |
 | MySQL / MariaDB | 8.0 / 10.6 | 8.0 / **10.11** |
 | PostgreSQL | 16 | **18** |
 | SQLite | 3.45 | 3.45 |
-| Minimum source version | | **11.4.0** (11.5 recommended); updates added before 11.4.0 are removed |
-| Windows | | production hosting deprecated |
+| Minimum source version | | **11.5** (release notes: "Sites must update to Drupal 11.5 or higher before upgrading to Drupal 12") |
+| Node.js (core development only) | | 24 |
+| Windows | | production hosting not supported |
 
 ## Extensions Removed in 12.0
 
@@ -56,7 +62,7 @@ Change records: Migrate Drupal node/3566999, History node/3567647, Search node/3
 
 | Change | Version | Record |
 |---|---|---|
-| `#[Hook]` attribute, auto-registered `src/Hook/` services, `#[LegacyHook]` | 11.1 | node/3442349 |
+| `#[Hook]` attribute, auto-registered `src/Hook/` services | 11.1 | node/3442349 |
 | `order:` parameter, `#[ReorderHook]`, `#[RemoveHook]`; `hook_module_implements_alter()` needs `#[LegacyModuleImplementsAlter]` | 11.2 | node/3496788, node/3496786 |
 | `hooks_converted` → `skip_procedural_hook_scan`; `StopProceduralHookScan` → `ProceduralHookScanStop` | 11.2 | node/3498595 |
 | OOP `hook_preprocess`/`hook_preprocess_HOOK` in modules; `initial preprocess` replaces `template_preprocess_HOOK()` | 11.2 | node/3496491, node/3504125 |
@@ -70,7 +76,7 @@ Change records: Migrate Drupal node/3566999, History node/3567647, Search node/3
 | `theme-settings.php` deprecated → `#[Hook('form_system_theme_settings_alter')]` | 11.5 | node/3587273 |
 | **`hook_hook_info()` removed**; include-file autoloading gone | 12.0 | node/3489765 |
 | **`hook_module_implements_alter()` removed** | 12.0 | api docs, node/3496788 |
-| **Procedural hooks only collected from the main `.module`/`.theme` file**; hooks in `.inc` files are silently ignored | 12.0 | node/3613767 |
+| **Procedural hooks only collected from the main `.module`/`.theme` file** (and `theme-settings.php`, which 12.0 still loads); hooks in `.inc` files are silently ignored | 12.0 | node/3613767 |
 | `ModuleHandler::getHookInfo()`, `::writeCache()` removed | 12.0 | node/3442349 |
 
 ## Plugins and Discovery
@@ -79,8 +85,8 @@ Change records: Migrate Drupal node/3566999, History node/3567647, Search node/3
 |---|---|---|
 | Plugin types without an attribute class are deprecated | 11.2 | node/3522776 |
 | `doctrine/annotations` abandoned upstream; parts forked into core | 11.3 | release notes 11.3.0 |
-| **Attribute class mandatory for every plugin manager** (annotation class may still be passed alongside) | 12.0 | node/3522776 |
-| Annotation-based plugin definitions removed | 13.0 (planned) | node/3265945 |
+| **A plugin manager that passes only an annotation class throws `InvalidArgumentException`**; pass the attribute class fifth, with the annotation class optionally sixth. (A manager that passes neither still falls back to annotation discovery; do not rely on it.) | 12.0 | node/3395582 |
+| Annotation-based plugin definitions removed | 13.0 (planned) | issue 3265945 |
 
 ## Routing, Forms, Controllers
 
@@ -91,10 +97,10 @@ Change records: Migrate Drupal node/3566999, History node/3567647, Search node/3
 | `#[Route]` on form classes in the `Form` namespace | 11.5 | node/3585342 |
 | `RouteSubscriberBase` can define routes, not only alter them | 11.5 | node/3613489 |
 | 404s are `CacheableNotFoundHttpException` | 11.4 | listed in 11.4.x change records |
-| CSRF token validation with the `rest` key deprecated (removed 12.0) | 11.4 | node/3591939 |
+| CSRF token validation with the `rest` key deprecated; **removed in 12.0** | 11.4 | node/3591939 |
 | `check_markup()` deprecated → `#type => 'processed_text'` render array | 11.4 | node/3588040 |
 | `hide()` / `show()` deprecated → `$element['#printed'] = TRUE/FALSE` | 11.4 | node/3261271 |
-| **HTML5 form validation disabled by default** (`$settings['enable_html5_validation']`, setting removed in 13) | 12.0 | node/3537128 |
+| **HTML5 form validation disabled by default** (`$settings['enable_html5_validation']`, added in 11.4, off by default in 12, removed in 13) | 12.0 | node/3537128 |
 | `symfony/runtime` bootstrap; custom front controllers keep working until at least 12 | 11.4 | node/3553275 |
 
 ## Database, Config, Caching
@@ -106,13 +112,14 @@ Change records: Migrate Drupal node/3566999, History node/3567647, Search node/3
 | Integer keys/targets for database connections deprecated | 11.5 | 11.5.x change records |
 | `drupal_static()` / `drupal_static_reset()` deprecated → `memory` cache bin | 11.5 | node/2661204 |
 | `!php/const` for PHP constants and enum cases in YAML (routing, services, config) | 11.5 | node/3403883 |
-| `FileStorageFactory::getSync()` → `::get()`; `\Drupal\Core\Config\FileStorageFactory` deprecated | 11.5 | 11.5.x change records |
+| `FileStorageFactory::getSync()` deprecated → inject the `config.storage.sync` service | 11.5 | node/3586484 |
 | `user_role_grant_permissions()` etc. → `Role::loadOverrideFree()->grantPermissions()` | 11.5 | node/3348027 |
 | `user_logout()`, `user_login_finalize()`, `user_pass_rehash()`, `user_cookie_*()`, several locale and update functions deprecated | 11.4–11.5 | 11.4.x / 11.5.x change records |
 | `node_access_rebuild()` functions deprecated → `NodeAccessRebuild` service | 11.4 | node/3534610 |
 | **Default password hashing is argon2id** (`password.algorithm: 2y` to keep bcrypt) | 12.0 | node/3530196 |
 | **`md5()`, `sha1()`, `crc32()`, weak `hash()` flagged as PHPStan errors** | 12.0 | node/3581605 |
-| `allow_authorize_operations` setting deprecated | 12.0 | 12.0.x change records |
+| `core/authorize.php` and the `allow_authorize_operations` setting removed | 12.0 | 12.0.x change records |
+| Core methods gained native `: void` return types; an overriding method without one is a fatal error | 12.0 | node/3636331 |
 
 ## Theming and Front End
 
@@ -122,29 +129,30 @@ Change records: Migrate Drupal node/3566999, History node/3567647, Search node/3
 | Block plugin attributes pulled up onto the block wrapper | 11.4 | release notes 11.4.0 |
 | Brotli-compressed CSS/JS aggregates | 11.4 | listed in 11.4.x change records |
 | SDC `libraryOverrides` supports a `fonts` key | 11.4 | listed in 11.4.x change records |
-| Library `before:` / `after:` ordering; per-file `weight` discouraged | 11.5 | node/3467489 |
-| Library `aggregate` targets | 11.5 | 11.5.x change records |
+| Library `before:` / `after:` ordering; per-file `weight` deprecated and negative weights ignored | 11.5 | node/3467489 |
+| Library `aggregate_target` | 11.5 | node/3585548 |
 | Design Tokens API (`*.tokens.yml`, DTCG format, `design_token` config entity) | 11.5 | node/3622344 |
 | Status messages use ARIA live region roles instead of `contentinfo` | 11.5 | node/3614882 |
 | `jQuery().resetForm()` removed | 11.5 | 11.5.x change records |
-| SDC slots declare `expected`, `minItems`, `maxItems`; components declare `tags` | 12.0 | node/3582722 |
-| CKEditor 5 uses UMD builds instead of DLL builds | 12.0 | 12.0.x change records |
-| htmx v4 | 12.0 | 12.0.x change records |
+| SDC slots declare `expected`, `minItems`, `maxItems`; components declare `tags` (the schema keys are in 11.5 too) | 11.5 / 12.0 | node/3582722 |
+| CKEditor 5 DLL builds and `CKEditor5.dll()` deprecated in favour of UMD builds (removed in 13) | 12.0 | node/3581531 |
+| htmx 4, jQuery 4.1; Backbone and Underscore removed; `FormBuilderInterface::HTMX_REQUEST` deprecated | 12.0 | release notes 12.0.0 |
+| Syndicate block, Navigation Top Bar and the leftover `sdc` stub module removed | 12.0 | node/3625691, node/3627750 |
 | ESLint/CSSLint config no longer scaffolded; Node.js 24 for core development | 12.0 | 12.0.x change records |
 
 ## Testing
 
 | Change | Version | Record |
 |---|---|---|
-| PHPUnit 10 attributes supported | 10.3 / 11.0 | node/3447698 |
+| PHPUnit attributes supported for test metadata | 11.2 | node/3447698 |
 | `#[RunTestsInSeparateProcesses]` required on every concrete Kernel/Functional/FunctionalJavascript test class | 11.3 | node/3548485 |
 | `TestRequirementsTrait::getDrupalRoot()` deprecated → `$this->root` | 11.4 | node/3574112 |
 | `SYMFONY_DEPRECATIONS_HELPER` deprecated → `DeprecationHandler` extension in `phpunit.xml`, `DRUPAL_DEPRECATION_FILTER_CONFIG` | 11.5 | node/3594014 |
 | `#[Skip]` attribute; `#[Route]` in kernel tests | 11.5 | node/3615361, node/3605544 |
 | **PHPUnit 12: annotations are ignored**; `@group`, `@covers`, `@dataProvider` must be attributes; PHPStan rules `TestClassClassMetadata` / `TestClassMethodMetadata` catch leftovers | 12.0 | node/3581981 |
 | **Missing return types on interface implementations reported as deprecations** by the test runner | 12.0 | node/3579056 |
-| `#[ShareEnvironment]` for kernel tests (`setUpEnvironment()`, `resetEnvironment()`); default in 13 | 12.0 | node/3623403 |
-| `FunctionalTestSetupTrait::installModulesFromClassProperty()` deprecated; testing profile no longer installs page caches | 12.0 | 12.0.x change records |
+| `#[ShareEnvironment]` for kernel tests (`setUpEnvironment()`, `resetEnvironment()`); default in 13 | 11.5 | node/3623403 |
+| `FunctionalTestSetupTrait::installModulesFromClassProperty()` deprecated; testing profile no longer installs page caches | 12.0 | node/3616201 |
 | Packaged core releases no longer include core's own tests | 12.0 | node/3618953 |
 | `run-tests.sh --types` takes PHPUnit suite names | 12.0 | 12.0.x change records |
 
@@ -152,29 +160,35 @@ Change records: Migrate Drupal node/3566999, History node/3567647, Search node/3
 
 | Change | Version | Record |
 |---|---|---|
-| `dr` CLI (`vendor/bin/dr`): `cache:rebuild`, `system:cron`, `system:status`, `install`, `recipe:apply`, `recipe:info`, `content:export`, `generate-theme`, `server`, `quick-start`; modules register `#[AsCommand]` classes in `src/Command/`; `core/scripts/drupal` deprecated | 11.4 | node/3584928 |
+| `dr` CLI (`vendor/bin/dr`): `cache:rebuild`, `system:cron`, `system:status`, `install`, `ex:install`, `recipe:apply`, `recipe:info`, `content:export`, `generate-theme`, `server`, `quick-start`; modules register `#[AsCommand]` classes in `src/Command/`; `core/scripts/drupal` deprecated (still present in 12, removed in 13) | 11.4 | node/3584928 |
 | `user:login` command added to `dr` | 11.5 | 11.5.x change records |
 | `drupal/core-recommended` allows minor dependency updates and no longer pins Guzzle/Twig/polyfills | 11.4 | 11.4.x change records |
 | `drupal/legacy-project` template abandoned → `drupal/recommended-project` | 11.4 | release notes 11.4.0 |
 | Recipes install extensions in batches (`RecipeRunner::installModules()`); profiles can list recipes | 11.4 / 11.5 | release notes 11.4.0 |
-| Standard profile: Article/Page content types removed, commenting off by default, tags vocabulary removed, homepage is `/user`, frontpage view disabled | 11.4 / 11.5 | 11.4.x / 11.5.x change records |
+| Standard profile: Article/Page content types removed, commenting off by default, tags vocabulary removed, homepage is `/admin/welcome`, frontpage view disabled | 11.4 / 11.5 | 11.4.x / 11.5.x change records |
 | Installer no longer offers profile selection; Umami hidden; profiles can opt out of install | 12.0 | node/3595589 |
-| `robots.txt` blocks `/search?` | 11.4 | release notes 11.4.0 |
-| Drush 14 (branch `14.x`) targets Drupal 12; Drush 13.8 is the current release | | drush.org |
+| `robots.txt` search rules added in 11.4, removed again in 12.0 with the Search module | 11.4 / 12.0 | node/3627873 |
+| **Drush 15** (24 Dec 2026) is the release for Drupal 12; it needs core 11.5+ and PHP 8.3+. Its commands are Symfony Console commands run by `vendor/bin/dr`, the `drush` executable only prints a pointer to `dr`, module commands live in `src/Command/`, and site aliases, `sql:sync` and `rsync` are not part of 15.0.0. Drush 13 conflicts with core 12; Drush 14 was never released | | drush 15.0.0 docs |
+
+## Deprecated but Still Working in 12.0
+
+Do not call these "removed" in a review or an upgrade plan. They run on Drupal 12 with a deprecation and go away in 13: `.module` / `.theme` / `.profile` files, `theme-settings.php`, `hide()` / `show()`, `check_markup()`, `drupal_static()`, `node_access_rebuild()`, `user_role_grant_permissions()`, `ModuleHandler::loadAllIncludes()`, `module_set_weight()` and the rest of `module.inc`, implicit transaction commits, integer database connection keys, annotation-only plugin definitions, `core/scripts/drupal`, CKEditor 5 DLL builds.
 
 ## Review Red Flags (Drupal 12 Readiness)
 
 When reviewing or scaffolding code, flag any of these:
 
-- A `.module`, `.theme` or `.profile` file containing anything other than `#[LegacyHook]` shims
+- A `.module`, `.theme` or `.profile` file, and `#[LegacyHook]` shims (they only served Drupal 10.1–11.0)
 - `hooks_converted: true` in `info.yml` (never a valid key) or `hook_module_implements_alter()` / `hook_hook_info()`
 - Hooks implemented in `.inc` files
 - `hook_requirements()` or `REQUIREMENT_ERROR` constants
 - `@Block(...)`-style annotations, or a plugin manager constructed without an attribute class
 - `@group` / `@covers` / `@dataProvider` docblock annotations in tests; test classes missing `#[RunTestsInSeparateProcesses]`
 - `drupal_static()`, `check_markup()`, `hide()`/`show()`, `watchdog_exception()`, `user_role_grant_permissions()`, `node_access_rebuild()`
-- `md5()`, `sha1()`, `crc32()`, `uniqid()` used for identifiers or tokens
+- `md5()`, `sha1()`, `crc32()` or weak `hash()` algorithms (core's PHPStan config rejects them), and `uniqid()` for tokens (not on core's list, still wrong)
 - `theme-settings.php`, `core/scripts/drupal`, Olivero/Claro as a base theme without the contrib project in `composer.json`
-- `core_version_requirement: ^10 || ^11` on new code (nothing new should target Drupal 10 now that it is at end of life)
+- A `core_version_requirement` that still names `^10` (Drupal 10 is end of life), or a bare `^11` on code that uses 11.1+ APIs
 - Relying on HTML5 `required`/`pattern` validation for correctness instead of `validateForm()`
-- `"php": "8.4.0"` or lower in `composer.json` platform config for a Drupal 12 project
+- `"php": "8.4.0"` or lower in `composer.json` platform config, or `drush/drush: ^13`, in a Drupal 12 project
+- `src/Drush/Commands/*` or `drush.services.yml` in a module meant for Drupal 12 (Drush 15 reads `src/Command/` only)
+- An overridden core method without the `: void` return type core now declares

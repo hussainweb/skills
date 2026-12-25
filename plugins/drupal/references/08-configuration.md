@@ -260,6 +260,8 @@ drush config:status
 2. `drush cex` → commits YAML files to Git
 3. On staging/production after code deploy: `drush deploy` (includes config:import)
 
+On Drupal 12 with Drush 15 the same commands run through core's CLI: `dr config:export`, `dr config:import`, `dr config:status`, `dr deploy`.
+
 **Never:**
 - Manually edit config in the database directly
 - Make structural config changes on production without exporting first
