@@ -162,14 +162,17 @@ $values = \Drupal::state()->getMultiple(['key1', 'key2']);
 
 **Use State for:**
 - Last cron run timestamps
-- API tokens and OAuth tokens (environment-specific, should not be in code)
+- Values the site obtains at run time and can obtain again, such as a short-lived OAuth access token
 - Install/migration flags
 - Anything site-specific that should NOT be exported to other environments
 
 **Do NOT use State for:**
 - Module settings (use Config)
 - Per-user data (use UserData)
-- Sensitive secrets (State is stored unencrypted in DB)
+- Long-lived secrets such as API keys and client secrets. State is stored unencrypted in the database and travels with every database copy; put them in the environment and read them in `settings.php`
+- A value that one request must see change while another request saves it (see below)
+
+**State is cached as one collection.** `State` extends `CacheCollector`: the first `get()` in a request loads every cached State value, and later reads in that request use the copy. A value that must reflect a save made by another request while this one runs, such as a revision counter a form compares before saving, belongs in its own key-value collection (`\Drupal::keyValue('my_module')`), which is read from storage each time.
 
 ## UserData API
 
@@ -266,3 +269,10 @@ On Drupal 12 with Drush 15 the same commands run through core's CLI: `dr config:
 - Manually edit config in the database directly
 - Make structural config changes on production without exporting first
 - Import config from an environment with a different UUID (causes errors — UUIDs must match or be absent)
+
+## Config Schema and Import: What Is Not Checked for You
+
+- **Config import does not run schema constraints.** `ConfigImporter` validates renames and dependencies and dispatches `ConfigEvents::IMPORT_VALIDATE`; it does not run typed-config validation on the incoming values. A rule that must hold for imported config needs a subscriber to that event that adds an error to the importer. Constraints in schema are enforced in config forms that use `#config_target`, in recipes and in config actions.
+- **A sequence may use string keys.** `Sequence` is a list type that accepts named keys, so a schema sequence keyed by machine name is valid, not a bug to "fix" into a mapping.
+- **Settings stored on another module's config entity** go under `third_party_settings` and need schema named `ENTITY_SCHEMA.third_party.MY_MODULE` (for example `node.type.*.third_party.my_module`). Read and write them with `getThirdPartySetting()` / `setThirdPartySetting()`; they are removed when the module is uninstalled.
+- **Use the `label` schema type for text a person reads** (and `text` for long text). Both are translatable; `string` is not.

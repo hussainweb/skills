@@ -120,12 +120,17 @@ return RectorConfig::configure()
         __DIR__ . '/web/themes/custom',
     ])
     ->withSets([
-        // Deprecations removed in or before the target version:
+        // Deprecations removed in or before the target version.
         Drupal12SetList::DRUPAL_12,
-        // Procedural hooks to #[Hook] classes. Run it on its own first and
-        // review the result before adding the set above.
-        DrupalSetList::HOOK_CONVERT,
     ]);
+```
+
+Keep the hook conversion in a second config file (for example `rector-hooks.php`, identical except that `withSets()` lists only `DrupalSetList::HOOK_CONVERT`) and run it as its own step with `--config rector-hooks.php`. It rewrites whole files and its output needs line-by-line review, so its diff should not be mixed with the mechanical deprecation fixes.
+
+Before trusting "nothing to change", confirm that Drupal rules were loaded; a config that loads none also runs cleanly:
+
+```bash
+vendor/bin/rector list-rules --output-format=json | grep -c 'DrupalRector'
 ```
 
 Rector covers deprecated function and method calls. The hook converter turns functions that carry a correct `Implements hook_NAME().` docblock into `#[Hook]` methods (background in the `.module` deprecation change record, drupal.org/node/3619765). Review the generated classes: injected services, ordering and `.inc` includes still need a human.

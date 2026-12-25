@@ -422,3 +422,19 @@ $fields['status'] = BaseFieldDefinition::create('list_string')
 | Visual asset regions, cross-page | Custom Block / Block Content |
 | Site configuration (exportable) | Config entity |
 | Custom structured data without UI fields | Custom content entity |
+
+## Saving Outside a Form
+
+- **`$entity->save()` does not validate.** Entity forms call `validate()` for you; code that creates or changes entities from an import, a queue worker, an API endpoint or a command must do it:
+
+  ```php
+  $violations = $entity->validate();
+  if ($violations->count() > 0) {
+    // Each violation has getPropertyPath() and getMessage().
+    throw new \InvalidArgumentException((string) $violations->get(0)->getMessage());
+  }
+  $entity->save();
+  ```
+
+  Field constraints (required, max length, allowed values, unique) and entity-level constraints all run here and nowhere else on this path. To make a missed call fail loudly, call `$entity->setValidationRequired(TRUE)`: `save()` then throws unless `validate()` ran first.
+- **A save invalidates the entity type's list tag (`ENTITY_TYPE_list`) every time.** For an entity that is saved often for bookkeeping only, such as a view counter, that empties every listing cache on each save. Override the protected `invalidateTagsOnSave($update)` on the entity class to skip the list tags for those saves. Overriding `getListCacheTagsToInvalidate()` is not enough, because `invalidateTagsOnSave()` also invalidates `4xx-response`.

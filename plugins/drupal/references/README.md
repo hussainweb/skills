@@ -30,6 +30,7 @@ These references define the team standards for **Drupal 11 and 12** development.
 | [14-oop-hooks.md](14-oop-hooks.md) | OOP `#[Hook]` system, ordering, requirements hooks, `.module` deprecation, themes |
 | [15-modern-php.md](15-modern-php.md) | PHP 8.1–8.5 features: readonly, enums, match, property hooks, `#[Deprecated]`; which need `^12`-only code |
 | [16-drupal-12-changes.md](16-drupal-12-changes.md) | Release and support dates, platform per version, everything deprecated in 11.x and removed or changed in 12.0, with change records |
+| [17-views-jsonapi-htmx.md](17-views-jsonapi-htmx.md) | Views relationships and caching, JSON:API filter access, the native HTMX builder and how it differs between 11.5 and 12 |
 | [20-upgrade-philosophy.md](20-upgrade-philosophy.md) | How majors work, schema versions, `core_version_requirement`, the upgrade tools |
 | [21-upgrade-workflow.md](21-upgrade-workflow.md) | The 11 → 12 upgrade in four phases: assess, fix, upgrade, deploy; rollback; common post-upgrade issues |
 | [22-drupal-12-field-notes.md](22-drupal-12-field-notes.md) | Dated notes on Drupal 12 adoption: contrib without a release, open bugs in 11.5 and 12.0, leaving Gin, tooling and hosting caveats |

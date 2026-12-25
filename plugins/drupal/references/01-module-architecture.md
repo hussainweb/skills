@@ -175,7 +175,7 @@ Prefer `#[HookDependsOnModule]` over a submodule when the only purpose is "imple
 
 **Modules removed from core and moved to contrib:** `ban`, `contact`, `field_layout`, `history`, `search`, `settings_tray`, `shortcut`, `telephone`, `toolbar`. The "Text with summary" field type also moved to contrib (`text_with_summary`).
 
-**Modules removed without a contrib replacement:** `migrate_drupal`, `migrate_drupal_ui`. The Migrate API itself (`migrate`) stays. Drupal 6/7 sites must migrate to Drupal 11 first.
+**Modules removed without a contrib replacement:** `migrate_drupal`, `migrate_drupal_ui` (12.0 keeps an obsolete stub of each, an `.info.yml` and an update file, so that sites can uninstall them; there is no code to use). The Migrate API itself (`migrate`) stays. Drupal 6/7 sites must migrate to Drupal 11 first.
 
 **Themes removed from core:** `claro`, `olivero`, `stable9`. All three exist as contrib projects. Core now ships `default_admin` (the new default front-end and admin theme in the Standard profile), `stark` and `starterkit_theme`.
 

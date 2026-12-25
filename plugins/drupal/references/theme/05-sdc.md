@@ -64,6 +64,21 @@ slots:
     maxItems: 10
 ```
 
+### Variants
+
+Declare the visual variations of one component with the top-level `variants` key instead of a hand-written `variant` enum prop. Each variant has a required `title` and an optional `description`; names may contain dashes. The chosen name reaches the template as the `variant` variable: set it with `#variant` on a `component` render element, or pass `variant` like any other value in `include` or `embed`. UI tools list the variants by title:
+
+```yaml
+variants:
+  default:
+    title: Default
+  featured:
+    title: Featured
+    description: Larger image, used for the first item in a list.
+```
+
+Two more top-level keys: `noUi: true` keeps a component out of UI pickers, and `status` marks it `experimental`, `stable`, `deprecated` or `obsolete`.
+
 ## Component Template
 
 ```twig

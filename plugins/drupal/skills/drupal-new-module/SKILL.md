@@ -48,6 +48,7 @@ Then read the relevant component references:
 - `12-testing.md` — if tests are needed (PHPUnit 12 attributes)
 - `13-deployment.md` — if CLI commands are needed
 - `16-drupal-12-changes.md` — when unsure whether an API still exists in Drupal 12
+- `17-views-jsonapi-htmx.md` — when the module ships a view, exposes or filters entities through JSON:API, or updates part of a page with HTMX
 
 ## Step 3: Generate the module
 

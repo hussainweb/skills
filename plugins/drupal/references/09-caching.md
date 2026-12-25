@@ -265,3 +265,54 @@ After changing plugin attributes or YAML definitions:
 // Or clear all caches:
 drupal_flush_all_caches();
 ```
+
+## Render Cache Keys: When a Render Array Is Cached at All
+
+Tags, contexts and max-age describe a result. They do not make Drupal store it. A render array is written to the render cache only when it has `#cache['keys']`; without keys its metadata bubbles to the parent and the element is rebuilt on every render of that parent. Blocks placed through the block system get keys from the block view builder. A block or expensive component that code embeds inline does not:
+
+```php
+$build['related'] = [
+  '#theme' => 'my_module_related',
+  '#items' => $this->finder->related($node),
+  '#cache' => [
+    'keys' => ['my_module', 'related', $node->id()],
+    'tags' => $node->getCacheTags(),
+    'contexts' => ['languages:language_content'],
+  ],
+];
+```
+
+Keys identify the thing; contexts say how it varies. Do not put a context's value into the keys by hand.
+
+- **Lazy builder arguments must be scalars or NULL.** Pass IDs and load inside the callback; an object or array argument throws.
+- **`#access` given a plain boolean carries no cacheability.** Use an `AccessResult` so its contexts and tags bubble.
+
+## Cacheable Responses From Controllers
+
+- A controller that returns a plain Symfony `JsonResponse` or `Response` is never stored by Dynamic Page Cache, which only caches responses that implement `CacheableResponseInterface`. Return `CacheableJsonResponse` (or `CacheableResponse`) and add the metadata:
+
+  ```php
+  $response = new CacheableJsonResponse($data);
+  $response->addCacheableDependency($node);
+  $response->getCacheableMetadata()->addCacheContexts(['user.permissions']);
+  return $response;
+  ```
+
+- **Cache contexts say how Drupal keys its own caches. They do not make a response safe for a shared cache.** A CDN or reverse proxy in front of Drupal keys on the URL and never runs an access check. Core sends `Cache-Control: public` only when the page-cache request and response policies allow it and `system.performance:cache.page.max_age` is above zero. A response that depends on who asked must not be made public by hand, even when its metadata lists no contexts; a per-user endpoint marked as shared is a data leak, not a performance bug.
+
+## Views: Cache Metadata Is Fixed When the View Is Saved
+
+A view stores its cache metadata (`cache_metadata` in each display) when the view entity is saved, and skips that step during a config sync. Changing what a Views plugin returns from `getCacheContexts()`, `getCacheTags()` or `getCacheMaxAge()` therefore has no effect on an existing view until the view is saved again and its config re-exported. After such a change, resave the affected views and commit the export.
+
+## Finding What Makes a Page Uncacheable
+
+In `development.services.yml` (never in production):
+
+```yaml
+parameters:
+  http.response.debug_cacheability_headers: true   # X-Drupal-Cache-Tags, -Contexts, -Max-Age
+  renderer.config:
+    debug: true                                     # HTML comments with each element's metadata
+```
+
+The headers show what the whole response ended up with; the renderer comments show which element contributed a `user` context or a max-age of 0. Judge a caching change by the number of database queries on a cold render of the route, not by local wall-clock time, which mostly measures the development machine.

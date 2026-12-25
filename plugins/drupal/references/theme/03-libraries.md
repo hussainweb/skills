@@ -158,3 +158,7 @@ Drupal aggregates CSS and JS in production (`/admin/config/development/performan
 - Since 11.5 a library can name an `aggregate:` target to control which bundle it lands in
 
 Don't manually concatenate files and commit the bundle — let Drupal's aggregation handle it. Commit source files; if you use a build tool (Webpack, Vite), commit `build/` output files but not `node_modules/`.
+
+## A Pinned `version` Freezes the Asset URL
+
+For a file that is not aggregated, the query string that busts browser caches comes from the library's `version`. With `version: 1.2.0` the file is served as `?v=1.2.0` until that number changes, and a cache rebuild on production does not change it: browsers keep the old file after a deploy. For the theme's own libraries either leave `version` out, in which case the query string is a token that changes on every full cache rebuild, or bump the number whenever the file changes. `version: VERSION` means core's version and changes only when core is updated, so it suits core's libraries and not a theme's. Aggregated files are not affected; their names are content hashes.

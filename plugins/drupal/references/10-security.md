@@ -53,9 +53,15 @@ $build['#markup'] = $some_html;   // safe
 // #plain_text runs through Html::escape() automatically
 $build['#plain_text'] = $user_text;  // safe
 
-// Direct markup — must be a Markup object (trusted HTML)
+// #markup given a string is filtered through the admin XSS filter (Xss::filterAdmin):
+// script tags and event handlers are stripped, ordinary tags are kept.
+$build['#markup'] = '<strong>' . $this->t('Fixed text') . '</strong>';
+
+// A MarkupInterface object skips that filter entirely. Markup::create() on
+// anything that contains user input is an XSS hole; do not use it to
+// "make the markup work". Prefer a Twig template or #type => 'inline_template'.
 use Drupal\Core\Render\Markup;
-$build['#markup'] = Markup::create('<strong>Trusted HTML</strong>');
+$build['#markup'] = Markup::create($html_built_only_from_trusted_parts);
 
 // TranslatableMarkup from t() is already a Markup object — safe
 $build['#markup'] = t('Hello <strong>@name</strong>', ['@name' => $user_name]);
@@ -292,3 +298,21 @@ Never log user-supplied values with `@` placeholders into messages that are late
 - Disable `dblog` (Database Logging) module — it grows the database and slows backups.
 - Enable `syslog` module instead — integrates with enterprise log aggregation.
 - Keep `dblog` enabled on development/staging only.
+
+## Logging Has No Level Threshold
+
+`dblog` and `syslog` record every severity they are given. There is no setting that drops `debug` or `info` entries, so lowering a message's level does not reduce log volume. To cut noise, remove the log call or log only when the condition changes. Never log secrets, tokens or full request bodies at any level.
+
+## Security Tooling for a Review
+
+Static rules catch what reading misses; none replaces the checks above.
+
+| Tool | What it finds |
+|---|---|
+| `composer audit` | Known vulnerabilities in installed packages, including Drupal security advisories |
+| PHPStan with `mglaman/phpstan-drupal` | Deprecated and unsafe API use (comes with `drupal/core-dev`) |
+| Psalm taint analysis | User input reaching a query, a response or a shell call |
+| Semgrep with Drupal rules | Patterns such as string concatenation in queries, or state-changing routes without a CSRF requirement. Rules that read only `*.routing.yml` miss routes declared with `#[Route]` attributes |
+| gitleaks | Committed secrets. `gitleaks detect --no-git` reads the working tree only; without that flag it scans history |
+
+A scanner that ran no rules reports nothing, which reads as a pass. Confirm that Drupal rules were loaded before trusting a clean result.

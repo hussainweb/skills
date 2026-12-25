@@ -40,6 +40,7 @@ Scan the code quickly to identify which categories apply before loading referenc
 | `DrushCommands`, `#[AsCommand]`, `composer.json`, `drush.services.yml` | `13-deployment.md` |
 | `#[Hook]`, `*.module` hook functions, `src/Hook/`, `hook_requirements` | `14-oop-hooks.md` |
 | Any function or module you are not sure still exists in Drupal 12 | `16-drupal-12-changes.md` |
+| Views config, JSON:API hooks or endpoints, HTMX (`Htmx` builder, `_htmx_route`) | `17-views-jsonapi-htmx.md` |
 
 Always read `15-modern-php.md` when reviewing any PHP code.
 Always read `10-security.md` when there is user input, file handling, or permission checks.

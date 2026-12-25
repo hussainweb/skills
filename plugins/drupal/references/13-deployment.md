@@ -488,3 +488,11 @@ Since 11.4 recipes install extensions in batches; code that drove recipes progra
 | `/admin/structure/views` | Views management |
 | `/admin/structure/types` | Content type management |
 | `/admin/structure/taxonomy` | Taxonomy management |
+
+## Update Functions and Deploy Order
+
+- **Update functions run before configuration is imported.** `updatedb` comes first in both `drush deploy` and `dr deploy`. An update or post-update function cannot use config, fields or modules that arrive in the same release's config; put that work in a deploy hook (`hook_deploy_NAME()` in `MODULE.deploy.php`), which runs after the import.
+- **An update that writes to an external system runs on every database it meets**: each developer copy, each preview environment, production. Guard it by environment, or keep external writes out of update functions.
+- **Never edit or renumber an update function that has shipped.** To cancel one, replace its body with a no-op at the same number, so sites that already ran it and sites that have not end in the same state.
+- **Check maintenance mode after a failed or killed update run.** It can be left on, and running the updates again does not turn it off (`dr maint:status`, `dr maint:disable`; observed on Drush 13, where the commands are `drush maint:*`).
+- **Supporting `dr` and Drush 13 from one module:** put the whole command in `src/Command/` as an `#[AsCommand]` class and add a thin subclass in `src/Drush/Commands/` that repeats the attribute. Devel does this.

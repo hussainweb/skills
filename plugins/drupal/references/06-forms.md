@@ -70,35 +70,47 @@ class ExampleForm extends FormBase {
 
 ## ConfigFormBase Pattern
 
+Bind each element to its config key with `#config_target`. `ConfigFormBase` then loads the default value, validates the submitted value against the config schema's constraints, shows a schema violation on the right element, and saves. There is no `submitForm()` to write.
+
 ```php
+use Drupal\Core\Form\ConfigFormBase;
+use Drupal\Core\Form\ConfigTarget;
+use Drupal\Core\Form\FormStateInterface;
+use Drupal\Core\Form\RedundantEditableConfigNamesTrait;
+
 class SettingsForm extends ConfigFormBase {
 
-  protected function getEditableConfigNames(): array {
-    return ['my_module.settings'];
-  }
+  // Derives getEditableConfigNames() from the #config_target elements.
+  use RedundantEditableConfigNamesTrait;
 
   public function getFormId(): string {
     return 'my_module_settings_form';
   }
 
   public function buildForm(array $form, FormStateInterface $form_state): array {
-    $config = $this->config('my_module.settings');
     $form['salutation'] = [
-      '#type'          => 'textfield',
-      '#title'         => $this->t('Salutation'),
-      '#default_value' => $config->get('salutation'),
+      '#type' => 'textfield',
+      '#title' => $this->t('Salutation'),
+      '#config_target' => 'my_module.settings:salutation',
     ];
-    return parent::buildForm($form, $form_state); // adds Save button
+    // When the form value and the stored value differ in shape, convert both ways.
+    $form['allowed_types'] = [
+      '#type' => 'textarea',
+      '#title' => $this->t('Allowed types, one per line'),
+      '#config_target' => new ConfigTarget(
+        'my_module.settings',
+        'allowed_types',
+        fromConfig: fn (array $types): string => implode("\n", $types),
+        toConfig: fn (string $text): array => array_values(array_filter(array_map('trim', explode("\n", $text)))),
+      ),
+    ];
+    return parent::buildForm($form, $form_state); // adds the Save button
   }
 
-  public function submitForm(array &$form, FormStateInterface $form_state): void {
-    $this->config('my_module.settings')
-      ->set('salutation', $form_state->getValue('salutation'))
-      ->save();
-    parent::submitForm($form, $form_state); // adds success message
-  }
 }
 ```
+
+The older pattern, `#default_value` read from `$this->config()` and `->set()->save()` in `submitForm()`, still runs, but it skips schema validation: `ConfigFormBase::validateForm()` checks constraints only for elements that have `#config_target`. Flag it in a review of a settings form, and give the config schema real constraints so the validation has something to enforce.
 
 ## Common Form Element Types
 

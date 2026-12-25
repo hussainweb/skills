@@ -272,3 +272,35 @@ public function getConstraints(): array {
   return $manager->create('Regex', ['pattern' => '/^\d{4}$/']);
 }
 ```
+
+## Services That Depend on an Optional Module
+
+A service that only makes sense when another module is installed must not be listed in `MODULE.services.yml`: the container would reference classes or services that may not exist. Register it from a service provider, only when the module is present. The provider class is `src/MyModuleServiceProvider.php` (the module name in CamelCase plus `ServiceProvider`), discovered by name:
+
+```php
+namespace Drupal\my_module;
+
+use Drupal\Core\DependencyInjection\ContainerBuilder;
+use Drupal\Core\DependencyInjection\ServiceProviderBase;
+use Symfony\Component\DependencyInjection\Reference;
+
+class MyModuleServiceProvider extends ServiceProviderBase {
+
+  public function register(ContainerBuilder $container): void {
+    $modules = $container->getParameter('container.modules');
+    if (isset($modules['search_api'])) {
+      $container->register('my_module.indexer', SearchIndexer::class)
+        ->addArgument(new Reference('search_api.fields_helper'));
+    }
+  }
+
+}
+```
+
+Do not define the service in YAML and remove it in `alter()`. Core does it this way in `NavigationServiceProvider`.
+
+## Arguments in YAML Are Positional and Unchecked
+
+For a service that is not autowired, the container passes `arguments:` to the constructor in order, and nothing checks the list against the constructor until the service is first built. Adding a constructor parameter without the YAML line, or the reverse, passes lint and most unit tests and fails on the first request that uses the service, often only after deploy. Prefer `autowire: true`, which removes the list. For services that keep explicit arguments, a small unit test that parses the module's `*.services.yml` and compares each argument count with the constructor's required and total parameter counts catches the mismatch.
+
+One failure here is misleading: when a service's class is missing, for example after a module was removed from the codebase but is still installed, building it throws an `\Error`. The container resets its loading state only for `\Exception`, so later requests in the same process can report a false `ServiceCircularReferenceException`. Look for the missing class first.

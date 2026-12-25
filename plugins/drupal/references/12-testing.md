@@ -208,6 +208,12 @@ Rules for shared environments: methods must be order-independent, never assert a
 
 A kernel test class can declare routes it needs with `#[Route]` attributes on the test class instead of shipping a helper module.
 
+### What a Kernel Test Can and Cannot Show
+
+- **Kernel tests can make requests.** `KernelTestBase` uses `HttpKernelUiHelperTrait`, so `$this->drupalGet('/path')`, `$this->clickLink()` and `$this->assertSession()` work without a browser test. They cannot submit forms: the trait has no `submitForm()`. Use a functional test for a form submission.
+- **A kernel test cannot prove a dependency is optional.** Classes of modules that are in the codebase but not installed still autoload. To show that a module works without another one, use a real site: install with the other module off, rebuild caches, enable it, uninstall it, rebuild again.
+- **Run the tests on the lowest core version the module declares**, not only the newest; CI defaults often cover just one.
+
 ## Functional Test
 
 ```php
@@ -464,3 +470,23 @@ protected static $modules = ['my_module', 'my_module_test'];
 ```
 
 Test helper modules follow the same rules as real modules: no `.module` file, hooks in `src/Hook/`.
+
+## Traps in Access and Browser Tests
+
+- **"Anonymous gets 403" does not prove a permission is enforced.** A route with no access requirement at all also denies. Assert the requirement itself (`$route->getRequirement('_permission')`), or test a user who has every other permission and lacks only this one.
+- **`_permission` syntax:** a comma means AND, a plus means OR. `'edit articles,publish articles'` needs both; `'edit articles+publish articles'` needs either.
+- **Use neutral fixture values in access tests**, such as `/about-us`, so that permission is the only thing that differs between the allowed and denied case.
+- **Assert the result of a wait.** `waitForElement()`, `waitForText()` and their relatives return `NULL` or `FALSE` on timeout; they do not fail the test. Wrap them: `$this->assertNotNull($assert->waitForElement('css', '.result'))`.
+- **The test and the site under test are two processes.** In a functional test, a service the test fetches from its own container has its own static state; setting a property on it does not change what the web request sees. Change what the site sees through storage (config, State, the database) and reset the test's container with `$this->rebuildContainer()` or `$this->resetAll()` when it must see what the site wrote.
+- **`OK (0 tests, 0 assertions)` is a failure.** The runner collected nothing: wrong path, a missing `#[Group]`, or a class name that does not end in `Test`.
+
+## Testing an Update Path
+
+A post-update or `hook_update_N()` is tested against a site built from the old code, not a fresh install:
+
+1. Install the old release on a throwaway site and create the data the update touches.
+2. Log in and keep the session before changing code, so a broken container is visible as a failed logged-in request.
+3. Replace the code with the new version, then run database updates (`dr updatedb` on Drush 15, `drush updatedb` on Drush 13).
+4. Check the data, then load pages as the logged-in user and as anonymous.
+
+In core and in contrib that ships database fixtures, extend `UpdatePathTestBase`. Remember that update functions run before configuration is imported in a deployment, so an update cannot rely on config that arrives in the same release; see `13-deployment.md`.

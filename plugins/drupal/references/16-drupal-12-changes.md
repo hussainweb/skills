@@ -137,6 +137,9 @@ Change records: Migrate Drupal node/3566999, History node/3567647, Search node/3
 | SDC slots declare `expected`, `minItems`, `maxItems`; components declare `tags` (the schema keys are in 11.5 too) | 11.5 / 12.0 | node/3582722 |
 | CKEditor 5 DLL builds and `CKEditor5.dll()` deprecated in favour of UMD builds (removed in 13) | 12.0 | node/3581531 |
 | htmx 4, jQuery 4.1; Backbone and Underscore removed; `FormBuilderInterface::HTMX_REQUEST` deprecated | 12.0 | release notes 12.0.0 |
+| `Drupal\Core\Htmx\Htmx` follows htmx 4: `disabledElt()`, `disinherit()`, `ext()`, `history()`, `inherit()`, `params()`, `prompt()`, `request()`, `triggerAfterSwapHeader()` and `triggerAfterSettleHeader()` are gone; `action()`, `config()`, `ignore()`, `method()`, `morphSkip()`, `morphSkipChildren()`, `query()` and `status()` are new. Code for `^11.5 \|\| ^12` must stay on the methods both have; see `17-views-jsonapi-htmx.md` | 12.0 | source, 12.0.1 against 11.5.1 |
+| `RendererInterface::renderPlain()` removed; use `renderInIsolation()` | 12.0 | source, 12.0.1 |
+| JSON:API filter constants `JSONAPI_FILTER_AMONG_*` deprecated for `\Drupal\jsonapi\JsonApiFilter::AMONG_*` (removed in 13) | 11.3 | node/3495601 |
 | Syndicate block, Navigation Top Bar and the leftover `sdc` stub module removed | 12.0 | node/3625691, node/3627750 |
 | ESLint/CSSLint config no longer scaffolded; Node.js 24 for core development | 12.0 | 12.0.x change records |
 
