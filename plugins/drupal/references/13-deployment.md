@@ -288,6 +288,22 @@ $config['system.logging']['error_level'] = 'verbose';
 | Commands | `cache:rebuild`, `system:cron`, `system:status`, `user:login`, `install`, `ex:install`, `quick-start`, `server`, `generate-theme`, `recipe:apply`, `recipe:info`, `content:export` | adds `deploy`, `updatedb`, `config:*`, `sql:dump/cli/query/drop/sanitize`, `state:*`, `user:*`, `role:*`, `queue:*`, `maint:*`, `watchdog:*`, `php:eval` and more to `dr` | hundreds, plus site aliases, `sql:sync`, `rsync`, generators |
 | Module commands | `src/Command/` `#[AsCommand]` classes | the same `src/Command/` classes | `src/Drush/Commands/` classes extending `DrushCommands` |
 
+What changes for scripts that move from Drush 13 to Drush 15 (checked against 15.0.0; the current release is 15.0.1):
+
+| Drush 13 habit | On Drush 15 |
+|---|---|
+| `drush <command>` | `vendor/bin/dr <command>`; the `drush` script prints a pointer and exits 1 |
+| `--yes` / `-y` on any command | `--no-interaction`. `-y` exists only on `config:import`, `config:export`, `ex:install` and `ex:uninstall`; `dr updatedb -y` is an error |
+| `--uri` / `-l`, `DRUSH_OPTIONS_URI` | `--url`, or the `DRUPAL_URI` environment variable. Without either, links from `dr user:login` point at `http://localhost` |
+| `cex`, `st` | No such aliases: `config:export`, `system:status` (or `status`). `cr`, `uli`, `en`, `pmu`, `updb`, `cim`, `sqlq` and `ev` still work |
+| `drush site:install` | Not in Drush 15. Core's `dr install` installs into SQLite only and reports "already installed" when `settings.php` defines a database (core issue 3594320); use the web installer or import a database |
+| Site aliases, `sql:sync`, `core:rsync`, `drush.yml` | Gone. Use the host's CLI or SSH, and Composer scripts or a task runner for shared options |
+| `migrate:*`, `locale:*`, `language:*`, `field:*`, `views:*`, `twig:*`, `pm:list`, `generate`, `archive:*` | Gone, with no replacement named. A contrib module may provide its own once it ports its commands |
+| Commands that contrib or custom modules add | Only those ported to `src/Command/`. A module can be Drupal 12-ready and still have no working commands |
+| Update functions sharing statics or globals in one run | Each runs in a separate worker process |
+
+On Drupal 12, Composer may refuse `drush/drush:^15` until `chi-teck/drupal-code-generator:4.x-dev` is allowed, because the stable 4.2 requires Symfony Console 7.
+
 Drush 14 was never released. `core/scripts/drupal` is deprecated and removed in 13; use `vendor/bin/dr` for `generate-theme`, `recipe:apply` and friends. Core marks the `dr` command API `@internal` and experimental, so keep commands thin.
 
 **For a module that targets `^11.5 || ^12`, write one `src/Command/` class per command.** It runs under core's `dr` on both versions, and that is all Drush 15 reads. Put the business logic in a service and keep the command a thin wrapper. Add a `src/Drush/Commands/` class only when a Drupal 11 site on Drush 13 needs the command under `drush`, and delete it when the site moves to 12.

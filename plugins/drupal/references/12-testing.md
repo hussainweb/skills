@@ -382,7 +382,21 @@ vendor/bin/phpunit --filter=testAdd
 vendor/bin/phpunit --debug modules/custom/my_module/tests
 ```
 
-Packaged Drupal 12 core releases no longer ship core's own test suites, so install `drupal/core-dev` (which provides PHPUnit, Mink and the test base classes' dependencies) as a dev dependency in every project that runs tests.
+**Packaged Drupal 12 core has no `core/tests` directory** (change record 3618953). That directory holds `bootstrap.php` and the base classes (`KernelTestBase`, `BrowserTestBase`), so on a normal Composer install PHPUnit stops with `Cannot open bootstrap script "core/tests/bootstrap.php"`. `drupal/core-dev` brings PHPUnit, Mink and the other test dependencies, but not that directory. On every machine that runs tests (local and CI, not production), install core from source:
+
+```bash
+composer config --global preferred-install.drupal/core source
+composer reinstall drupal/core        # once, if core is already installed from dist
+```
+
+Without `--global` the setting is written to the project's `composer.json` and production installs core from source too. A core patch that touches files under `core/tests` no longer applies to a dist install; remove those hunks.
+
+Things PHPUnit 12 and core 12 are stricter about, each seen in real upgrades:
+
+- A trait named in `#[CoversClass]` is a warning, which fails a run with `failOnWarning`. Use `#[CoversTrait]`.
+- `KernelTestBase::$strictConfigSchema` is typed `bool`. A subclass that redeclares it without the type is a fatal; for a test that must run on 11 and 12, set it in `setUp()` instead.
+- PHPUnit 12.5 reports a notice for each mock object that has no expectations. Use `createStub()` where the test only needs return values.
+- A kernel test that creates text fields needs the `filter` module enabled.
 
 ### Required Environment Variables
 

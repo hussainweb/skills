@@ -262,8 +262,10 @@ composer require \
 # If drupal/core is listed explicitly, drop it; core-recommended pulls it in:
 composer remove drupal/core --no-update
 
-# If using core-dev for testing (required on 12: packaged core no longer ships its tests):
+# If the project runs tests:
 composer require drupal/core-dev:^12 --dev --no-update
+# Packaged core 12 has no core/tests, so on machines that run tests also set
+# (see 12-testing.md): composer config --global preferred-install.drupal/core source
 
 # Drush 15 is the only Drush for Drupal 12 (it also runs on 11.5)
 composer require drush/drush:^15 --no-update
@@ -282,7 +284,9 @@ composer why-not drupal/core:^12
 composer show --no-dev --direct --name-only | xargs composer require --no-update
 ```
 
-Use the Drupal Lenient Composer endpoint (`mglaman/composer-drupal-lenient`) for contrib that works with a patch but has not tagged a compatible release.
+Use `mglaman/composer-drupal-lenient` for contrib that works with a patch but has not tagged a compatible release; list each package explicitly instead of allowing all.
+
+Check the PHP version before blaming a package: on PHP 8.4 Composer cannot resolve core 12 and does not say why. Which modules have no Drupal 12 release yet, the bugs open against 11.5 and 12.0, and what early upgrades ran into are in `22-drupal-12-field-notes.md`; read it before estimating an upgrade.
 
 ### 3.3 Run database updates
 
@@ -425,6 +429,10 @@ After a successful upgrade, establish habits that make the next major upgrade tr
 | Fatal: declaration must be compatible with `...: void` | A core method gained a native `void` return type | Add `: void` to the override |
 | Twig errors | Deprecated syntax in templates | Check for `{% filter %}` (use `{% apply %}`), `spaceless` tag, `sameas` |
 | Composer conflicts | Contrib module pinning old core dependency | `composer why-not drupal/core:^12` to diagnose |
+| `Call to undefined method ...\Request::get()` | Symfony 8 removed `Request::get()` | Read from `->query`, `->request` or `->attributes` |
+| PHPUnit: `Cannot open bootstrap script "core/tests/bootstrap.php"` | Packaged core 12 has no `core/tests` | Install core from source where tests run; see `12-testing.md` |
+| `composer require drupal/search` (or `toolbar`, `shortcut`, `settings_tray`) downloads nothing on 11.5 | Core 11.5 still `replace`s those packages | Require them in the same change that moves core to `^12` |
+| Admin pages have no body after leaving Gin | The new admin theme has no main content block placed | Recreate block placements for `default_admin`; see `22-drupal-12-field-notes.md` |
 | Missing module | Core module moved to contrib | `composer require drupal/module_name` |
 | Hook silently stopped firing | Hook lives in an `.inc` file, or `hook_module_implements_alter()` was doing the ordering | Move into a `#[Hook]` class; use `order:` / `#[ReorderHook]` |
 | "Class ... does not exist" for a theme function | `.theme` include renamed or hook class namespace wrong | Hook classes must be in `Drupal\THEME\Hook`; includes must be `.theme`/`.inc` (11.x) or converted (12) |

@@ -153,7 +153,7 @@ Change records: Migrate Drupal node/3566999, History node/3567647, Search node/3
 | **Missing return types on interface implementations reported as deprecations** by the test runner | 12.0 | node/3579056 |
 | `#[ShareEnvironment]` for kernel tests (`setUpEnvironment()`, `resetEnvironment()`); default in 13 | 11.5 | node/3623403 |
 | `FunctionalTestSetupTrait::installModulesFromClassProperty()` deprecated; testing profile no longer installs page caches | 12.0 | node/3616201 |
-| Packaged core releases no longer include core's own tests | 12.0 | node/3618953 |
+| Packaged core releases have no `core/tests` (bootstrap and test base classes included); install core from source where tests run, see `12-testing.md` | 12.0 | node/3618953 |
 | `run-tests.sh --types` takes PHPUnit suite names | 12.0 | 12.0.x change records |
 
 ## CLI, Composer, Site Building

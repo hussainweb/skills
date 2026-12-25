@@ -16,6 +16,7 @@ The current major transition is **Drupal 11 → 12**. Drupal 12.0.0 was released
 Read these before starting:
 - `20-upgrade-philosophy.md` — how Drupal major versions work, what the tools are
 - `21-upgrade-workflow.md` — the four-phase workflow: assess → fix → upgrade → test → deploy
+- `22-drupal-12-field-notes.md` — dated notes on what early Drupal 12 upgrades hit: contrib with no release, open core bugs, leaving Gin, tooling and hosting caveats. Read it when assessing readiness or estimating, and say that its contents age
 - `16-drupal-12-changes.md` — the verified list of what 11.x deprecated and 12.0 removed, with change-record links
 
 ## How to use this skill
