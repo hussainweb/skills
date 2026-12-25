@@ -168,7 +168,7 @@ Change records: Migrate Drupal node/3566999, History node/3567647, Search node/3
 | Standard profile: Article/Page content types removed, commenting off by default, tags vocabulary removed, homepage is `/admin/welcome`, frontpage view disabled | 11.4 / 11.5 | 11.4.x / 11.5.x change records |
 | Installer no longer offers profile selection; Umami hidden; profiles can opt out of install | 12.0 | node/3595589 |
 | `robots.txt` search rules added in 11.4, removed again in 12.0 with the Search module | 11.4 / 12.0 | node/3627873 |
-| **Drush 15** (24 Dec 2026) is the release for Drupal 12; it needs core 11.5+ and PHP 8.3+. Its commands are Symfony Console commands run by `vendor/bin/dr`, the `drush` executable only prints a pointer to `dr`, module commands live in `src/Command/`, and site aliases, `sql:sync` and `rsync` are not part of 15.0.0. Drush 13 conflicts with core 12; Drush 14 was never released | | drush 15.0.0 docs |
+| **Drush 15** (24 Dec 2026) is the release for Drupal 12; it needs core 11.5+ and PHP 8.3+. Its commands are Symfony Console commands run by `vendor/bin/dr`, the `drush` executable only prints a pointer to `dr`, module commands live in `src/Command/`, site aliases, `sql:sync` and `rsync` are not part of 15.0.0, and `dr deploy` flushes caches in-process instead of running `cache:rebuild` (run that after it). Drush 13 conflicts with core 12; Drush 14 was never released | | drush 15.0.0 docs |
 
 ## Deprecated but Still Working in 12.0
 

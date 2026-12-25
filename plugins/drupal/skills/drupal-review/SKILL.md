@@ -114,7 +114,7 @@ These catch the most common mistakes — worth checking even before reading the 
 
 **CLI**
 - Commands are `#[AsCommand]` invokable classes in `src/Command/`; `src/Drush/Commands/`, `DrushCommands` and `drush.services.yml` do not load under Drush 15, the only Drush for Drupal 12
-- Deploy scripts and docs that call `drush` on a Drupal 12 site fail: Drush 15 runs through `dr`
+- Deploy scripts and docs that call `drush` on a Drupal 12 site fail: Drush 15 runs through `dr`; a script that ends at `dr deploy` needs a `dr cache:rebuild` after it
 
 **Config**
 - Config schemas defined in `config/schema/` for every key the module introduces

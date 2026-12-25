@@ -293,7 +293,7 @@ vendor/bin/dr updatedb
 vendor/bin/dr cache:rebuild
 ```
 
-Module commands in `src/Drush/Commands/` do not load under Drush 15; port them to `src/Command/` (see `13-deployment.md`). Site aliases, `sql:sync` and `rsync` are not in Drush 15.0.0; replace them with SSH and `dr sql:dump`.
+Module commands in `src/Drush/Commands/` do not load under Drush 15; port them to `src/Command/` (see `13-deployment.md`). Site aliases, `sql:sync` and `rsync` are not in Drush 15.0.0; replace them with SSH and `dr sql:dump`. Scripts also need `--no-interaction` where they passed `--yes`/`-y`, and a replacement for `drush site:install --existing-config`, which has no equivalent in `dr install`.
 
 ### 3.4 Export and review configuration
 
@@ -369,7 +369,7 @@ vendor/bin/dr cache:rebuild
 vendor/bin/dr maint:disable
 ```
 
-Or replace the `updatedb` + `config:import` + `cache:rebuild` sequence with `vendor/bin/dr deploy`.
+Or replace the `updatedb` + `config:import` steps with `vendor/bin/dr deploy`, and keep the separate `vendor/bin/dr cache:rebuild` after it: `dr deploy` flushes caches in-process, which is not a full rebuild and can leave stale caches behind, especially for modules the config import just uninstalled. The upgrade to 12 uninstalls or replaces several, so do not skip it.
 
 ### 4.3 Post-deployment
 
@@ -419,6 +419,7 @@ After a successful upgrade, establish habits that make the next major upgrade tr
 | White screen | PHP version mismatch or missing class | Check PHP error log; verify PHP version meets target requirements |
 | "Class not found" | Deprecated class removed in new major | Search change records for the class name; replace with successor |
 | Config schema errors | Orphaned config from removed module | `dr config:delete module_name.settings` |
+| 500s seconds after `dr deploy` reports success, e.g. `PluginException: ... instance class ... does not exist` for a module it just uninstalled | `dr deploy` flushes caches in-process instead of running `cache:rebuild` | Run `vendor/bin/dr cache:rebuild` as its own step after every `dr deploy` |
 | `drush: Instead of calling drush, call dr` and a failed deploy | Drush 15 has no `drush` command | Replace `drush` with `vendor/bin/dr` in scripts; write command names in full |
 | A custom `drush` command is missing | It lives in `src/Drush/Commands/`, which Drush 15 does not read | Port it to an `#[AsCommand]` class in `src/Command/` |
 | Fatal: declaration must be compatible with `...: void` | A core method gained a native `void` return type | Add `: void` to the override |

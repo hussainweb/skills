@@ -85,7 +85,7 @@ These references define the team standards for **Drupal 11 and 12** development.
 - **Every Kernel, Functional and FunctionalJavascript test class carries `#[RunTestsInSeparateProcesses]`.**
 
 ### Deployment
-- Standard post-deploy sequence: `dr deploy` on Drupal 12 (Drush 15), `drush deploy` on Drupal 11 (Drush 13); both run database updates, config import and a cache rebuild
+- Standard post-deploy sequence: `dr deploy` on Drupal 12 (Drush 15), `drush deploy` on Drupal 11 (Drush 13); both run database updates and config import, but only `drush deploy` does a full cache rebuild, so follow `dr deploy` with `dr cache:rebuild`
 - **CLI commands are `#[AsCommand]` classes in `src/Command/`.** Drush 15 reads nothing else and has no `drush` executable.
 - **Disable on production:** `views_ui`, `devel`, `dblog`. Use `syslog` instead of `dblog`.
 - **Always back up the database before any production deployment.**

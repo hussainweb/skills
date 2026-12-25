@@ -50,7 +50,7 @@ Walk through Phase 3 (Upgrade) step by step:
 1. Verify backups are in place
 2. Provide the exact Composer commands for their situation
 3. Help troubleshoot dependency conflicts (`composer why-not`)
-4. Guide through `dr updatedb` (Drush 15) and post-upgrade smoke testing, and switch deploy scripts, CI and cron from `drush` to `dr`
+4. Guide through `dr updatedb` (Drush 15) and post-upgrade smoke testing, and switch deploy scripts, CI and cron from `drush` to `dr`, with `dr cache:rebuild` after every `dr deploy` (it does not rebuild caches the way `drush deploy` did)
 
 ### If they need help with a specific deprecation
 

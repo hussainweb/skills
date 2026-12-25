@@ -11,9 +11,9 @@
 | Site | CLI | How commands are run |
 |---|---|---|
 | Drupal 11 with Drush 13 | `vendor/bin/drush` | `drush deploy`, `drush updatedb`, `drush cr` |
-| Drupal 12 (or 11.5) with Drush 15 | `vendor/bin/dr` | `dr deploy`, `dr updatedb`, `dr cache:rebuild` |
+| Drupal 12 (or 11.5) with Drush 15 | `vendor/bin/dr` | `dr deploy && dr cache:rebuild`, `dr updatedb` |
 
-Drush 15 is the only Drush that installs on Drupal 12. It is no longer a separate program: it adds its commands (`deploy`, `updatedb`, `config:*`, `sql:*`, `state:*`, `user:*`, `maint:*`, `cache:*`, `ex:install`) to core's `dr`, and its `drush` executable only prints "call dr" and exits with an error. The examples below are written with `drush`; on a Drush 15 site run the same command name through `dr`, written out in full, since Drush 13's short aliases (`cr`, `updb`, `cim`, `cex`) are not guaranteed there. Check `dr list` on the site. Details and what Drush 15 dropped are under "Command-Line Tools" below.
+Drush 15 is the only Drush that installs on Drupal 12. It is no longer a separate program: it adds its commands (`deploy`, `updatedb`, `config:*`, `sql:*`, `state:*`, `user:*`, `maint:*`, `cache:*`, `ex:install`) to core's `dr`, and its `drush` executable only prints "call dr" and exits with an error. The examples below are written with `drush`; on a Drush 15 site run the same command name through `dr`, and check `dr list` for what exists: `dr cr` works (it is core's alias for `cache:rebuild`), other Drush 13 aliases and options may not. Known differences in 15.0.0: `--yes`/`-y` is gone, use `--no-interaction` (`dr updatedb --no-interaction`, `dr sql:drop --no-interaction`); there is no `site:install`, and core's `dr install` has no `--existing-config` or `--db-url`, so CI that installed from config needs its own install script; and `dr deploy` does not fully rebuild caches (next section). Details and what Drush 15 dropped are under "Command-Line Tools" below.
 
 ## Standard Post-Deploy Steps
 
@@ -33,6 +33,15 @@ composer install --no-dev
 drush sql:sync @prod @self        # sync production DB down (NOT on production!) — Drush 13 only
 drush rsync @prod:%files @self:%files  # sync production files down (NOT on production!) — Drush 13 only
 drush deploy
+```
+
+### `dr deploy` Is Not `drush deploy`: Rebuild Caches Afterwards
+
+On Drush 15 the deploy command runs `updatedb`, `config:import`, a cache flush, `deploy:hook` and `cache:warm`. The cache step is not the `cache:rebuild` command: Drush calls `drupal_flush_all_caches()` inside the running process, because core's `cache:rebuild` boots a second kernel and would strand the steps that follow. That flush is weaker than `cache:rebuild`, which boots a fresh kernel and runs the full `drupal_rebuild()`. Discovery caches can survive it, most visibly after `config:import` has uninstalled a module in the same run and when the cache backend persists outside the process (Redis or Memcache; with a data volume the entries also outlive a container restart, so a redeploy alone does not clear them). The symptom is 500s a few seconds *after* `[OK] Deployment complete.`, such as `PluginException: Plugin (...) instance class "Drupal\uninstalled_module\..." does not exist`, while `config:status` shows no differences. Do not treat a successful `dr deploy` as proof that caches are clear:
+
+```bash
+vendor/bin/dr deploy
+vendor/bin/dr cache:rebuild    # separate process; always run it after deploy on Drush 15
 ```
 
 **Never run `sql:sync` or `rsync` on production** — it would overwrite live data.
@@ -252,7 +261,7 @@ When deploying with Content Moderation enabled:
 2. Run `ddev start` to bring up the environment
 3. Pull production data: `ddev drush sql:sync @prod @self` on Drush 13; on Drush 15 import a dump (`ddev import-db --file=prod.sql.gz`)
 4. Pull files: `ddev drush rsync @prod:%files @self:%files` on Drush 13, plain `rsync` otherwise (or use Stage File Proxy)
-5. `ddev drush deploy` (Drush 15: `ddev exec dr deploy`) to apply any pending updates
+5. `ddev drush deploy` (Drush 15: `ddev exec dr deploy`, then `ddev exec dr cache:rebuild`) to apply any pending updates
 6. `ddev exec dr user:login` (or `ddev drush user:login` on Drush 13) to get a one-time admin login link
 
 Local `settings.local.php` should include:
