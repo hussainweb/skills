@@ -2,7 +2,7 @@
 
 Applies when `composer.json` requires `drupal/core` or `drupal/core-recommended`, or the webroot has a `core/` directory. Read `php.md` first: this layer replaces its PHPStan setup and adds coding standards.
 
-Tool versions follow the installed core (the detect script prints it), not the newest Drupal. A Drupal 10 site gets the core-dev and coder versions that support Drupal 10.
+Tool versions follow the installed core (the detect script prints it), not the newest Drupal. A Drupal 11 site gets the core-dev and coder versions that support Drupal 11, even though Drupal 12 is out.
 
 ## drupal/core-dev
 

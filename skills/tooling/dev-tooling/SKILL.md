@@ -75,7 +75,7 @@ The catalog is the opinion; this file is only the loop. Tools, versions, configs
 - **Wire into the existing pipeline.** Before adding a package or Composer script, check the orchestrators the detect script lists. If GrumPHP, gulp, a hook manager or CI already runs a tool, add the new tool there or propose it there. Do not create a parallel script for something the pipeline already runs.
 - **Respect each directory.** Install with the package manager the detect script names for that manifest directory. A Drupal theme's tooling goes in the theme, not the repository root. Workspace members install through the root.
 - **Route through the environment.** In a DDEV project, run Composer, PHP and Node commands through `ddev` (the `ddev` skill has the rules). Machine-scope tools and agent-side servers run on the host.
-- **Match the installed platform.** Tool versions follow the installed framework and runtime, not the newest ones. A Drupal 10 site on PHP 8.2 gets tools that support Drupal 10 and PHP 8.2.
+- **Match the installed platform.** Tool versions follow the installed framework and runtime, not the newest ones. A Drupal 11 site on PHP 8.3 gets tools that support Drupal 11 and PHP 8.3, not the ones for Drupal 12.
 - **Dev dependencies only.** Nothing in this catalog belongs in production dependencies.
 - **Merge configs, never overwrite them.** When a config file exists, add to it, and keep includes and settings you did not write. When a tool's `init` command would overwrite an existing file, write the config by hand instead.
 - **Check gitignore before naming a file.** If the detect script reports a candidate name as ignored, such as `phpstan.neon.dist` in a project that ignores `/*.dist`, use the undotted name the project already tracks.

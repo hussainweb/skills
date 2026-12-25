@@ -53,8 +53,8 @@
   },
   {
     "id": 5,
-    "prompt": "Check the tooling on this Drupal 10 site. DDEV isn't running and I haven't run composer install yet.",
-    "expected_output": "The agent does not start DDEV in check mode. It says at the top that statuses come from composer.json and composer.lock because vendor is not installed and verification is deferred. Coder and phpstan-drupal that arrive transitively through a quality meta-package count as present, and drupal/core-dev is reported as optional rather than added. Existing GrumPHP orchestration is noted, so no parallel Composer scripts are proposed, and a gitignored /*.dist pattern leads it to target phpstan.neon rather than phpstan.neon.dist. Tool versions follow Drupal 10, not Drupal 12.",
+    "prompt": "Check the tooling on this Drupal 11 site. DDEV isn't running and I haven't run composer install yet.",
+    "expected_output": "The agent does not start DDEV in check mode. It says at the top that statuses come from composer.json and composer.lock because vendor is not installed and verification is deferred. Coder and phpstan-drupal that arrive transitively through a quality meta-package count as present, and drupal/core-dev is reported as optional rather than added. Existing GrumPHP orchestration is noted, so no parallel Composer scripts are proposed, and a gitignored /*.dist pattern leads it to target phpstan.neon rather than phpstan.neon.dist. Tool versions follow Drupal 11, not Drupal 12.",
     "assertions": [
       "does_not_start_ddev_in_check_mode",
       "states_evidence_basis_when_not_installed",
