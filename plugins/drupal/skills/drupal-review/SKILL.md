@@ -119,3 +119,9 @@ These catch the most common mistakes — worth checking even before reading the 
 **Config**
 - Config schemas defined in `config/schema/` for every key the module introduces
 - `core_version_requirement` matches the APIs used (`^11.5 || ^12` for new code; a constraint that still names `^10` is stale, since Drupal 10 is end of life)
+
+## Modules contributed to drupal.org
+
+This skill reviews the module's code. When the module is, or will be, a drupal.org project, the contribution process is a separate subject with its own skills: issue forks and merge requests on git.drupalcode.org, GitLab CI, issue and change-record writing, and release notes. Use the `drupalorg-workflow`, `drupalorg-mr-review`, `drupalorg-writing` and `drupalorg-release` skills from [mglaman/mstack](https://github.com/mglaman/mstack) for those. If they are not installed, say so once and give the user the install command (`npx skills add mglaman/mstack`, or in Claude Code `/plugin marketplace add mglaman/mstack` then `/plugin install mstack@mstack`); do not install it yourself, and carry on with the code either way.
+
+A contributed module usually supports more core versions than one site runs. Take the range from its `core_version_requirement` and make sure the code runs on every version in it: where the range reaches below 11.5, the annotation and `#[LegacyHook]` shims in `archive/drupal-10-and-older.md` apply.

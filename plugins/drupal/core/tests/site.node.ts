@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { callsDrush, describe, runsThroughDr, siteOf } from '../site.ts'
+import { callsDrush, describe, isContribCheckout, runsThroughDr, siteOf } from '../site.ts'
 
 const HOOK = fileURLToPath(new URL('../hook.ts', import.meta.url))
 
@@ -138,4 +138,20 @@ test('unreadable input lets the call through', () => {
 
   assert.equal(ran.status, 0)
   assert.equal(ran.stdout, '')
+})
+
+test('a contrib checkout needs a Drupal extension type and a drupal.org remote', () => {
+  const module = JSON.stringify({ name: 'drupal/example', type: 'drupal-module' })
+  const ssh = '[remote "origin"]\n\turl = git@git.drupal.org:project/example.git\n'
+  const https = '[remote "origin"]\n\turl = https://git.drupalcode.org/project/example.git\n'
+  const fork = '[remote "example-3512345"]\n\turl = git@git.drupal.org:issue/example-3512345.git\n'
+  const github = '[remote "origin"]\n\turl = git@github.com:acme/example.git\n'
+
+  assert.equal(isContribCheckout(module, ssh), true)
+  assert.equal(isContribCheckout(module, https), true)
+  assert.equal(isContribCheckout(module, github + fork), true)
+  assert.equal(isContribCheckout(module, github), false)
+  assert.equal(isContribCheckout(module, ''), false)
+  assert.equal(isContribCheckout(JSON.stringify({ type: 'project' }), ssh), false)
+  assert.equal(isContribCheckout('not json', ssh), false)
 })

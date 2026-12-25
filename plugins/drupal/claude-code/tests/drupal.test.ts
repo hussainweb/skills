@@ -12,11 +12,13 @@ const lock = (core: string, drush?: string): string =>
 
 // The engine beneath the plugin: a composer.lock (or none), an empty system
 // prompt, and a shell that records what it ran.
-const engine = (on: On, lockText?: string) => {
+const engine = (on: On, lockText?: string, files: Record<string, string> = {}) => {
   const ran: string[] = []
 
   on('session.cwd', () => ({ value: '/site' }))
   on('fs.read', (_$, e) => {
+    const name = Object.keys(files).find(path => e.path.endsWith(path))
+    if (name !== undefined) return { value: files[name] ?? '' }
     if (lockText === undefined || !e.path.endsWith('/composer.lock')) {
       throw new Error(`no such file: ${e.path}`)
     }
@@ -111,4 +113,31 @@ test('drush outside a Drupal project runs', async ($, on) => {
   await $.tool.call({ tool: 'Bash', command: 'drush cr' })
 
   expect(ran).toEqual(['drush cr'])
+})
+
+const MODULE = JSON.stringify({ name: 'drupal/example', type: 'drupal-module' })
+const DRUPAL_REMOTE = '[remote "origin"]\n\turl = git@git.drupal.org:project/example.git\n'
+const OWN_REMOTE = '[remote "origin"]\n\turl = git@github.com:acme/site.git\n'
+
+test('a checkout of a drupal.org project is pointed at the contribution skills', async ($, on) => {
+  engine(on, undefined, { '/composer.json': MODULE, '/.git/config': DRUPAL_REMOTE })
+
+  const { sections } = await $.prompt.compose(COMPOSE)
+
+  expect(sections.length).toBe(2)
+  expect(sections.at(-1)?.id.endsWith(':contrib')).toBe(true)
+  expect(sections.at(-1)?.text).toContain('mglaman/mstack')
+})
+
+test('a module in a repository of its own elsewhere gets no contribution note', async ($, on) => {
+  engine(on, undefined, { '/composer.json': MODULE, '/.git/config': OWN_REMOTE })
+  expect((await $.prompt.compose(COMPOSE)).sections.length).toBe(1)
+})
+
+test('a site with a drupal.org remote but no extension type gets no contribution note', async ($, on) => {
+  engine(on, undefined, {
+    '/composer.json': JSON.stringify({ name: 'acme/site', type: 'project' }),
+    '/.git/config': DRUPAL_REMOTE,
+  })
+  expect((await $.prompt.compose(COMPOSE)).sections.length).toBe(1)
 })

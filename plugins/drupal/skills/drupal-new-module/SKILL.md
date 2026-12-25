@@ -185,3 +185,9 @@ Tell the user:
 2. What to do next (e.g., "Rebuild caches after enabling the module: `dr cache:rebuild`, or `drush cr` on Drush 13")
 3. Which reference files to read for the next steps (e.g., "See `03-plugins.md` if you need to add more plugin types")
 4. Any decisions that were made on their behalf (e.g., "I used `EditorialContentEntityBase` because you mentioned publishing workflow — change to `ContentEntityBase` if you don't need revision/publishing support", or "Routes are attributes; switch to `routing.yml` if the rest of the project uses YAML")
+
+## Modules contributed to drupal.org
+
+This skill covers the module's code. When the module is, or will be, a drupal.org project, the contribution process is a separate subject with its own skills: issue forks and merge requests on git.drupalcode.org, GitLab CI, issue and change-record writing, and release notes. Use the `drupalorg-workflow`, `drupalorg-mr-review`, `drupalorg-writing` and `drupalorg-release` skills from [mglaman/mstack](https://github.com/mglaman/mstack) for those. If they are not installed, say so once and give the user the install command (`npx skills add mglaman/mstack`, or in Claude Code `/plugin marketplace add mglaman/mstack` then `/plugin install mstack@mstack`); do not install it yourself, and carry on with the code either way.
+
+A contributed module usually supports more core versions than one site runs. Take the range from its `core_version_requirement` and make sure the code runs on every version in it: where the range reaches below 11.5, the annotation and `#[LegacyHook]` shims in `archive/drupal-10-and-older.md` apply.

@@ -45,6 +45,35 @@ export const siteOf = (lockText: string): Site | undefined => {
   return { core, drush: versions.get('drush/drush') }
 }
 
+// True when the folder is a checkout of a drupal.org project: its
+// composer.json declares a Drupal extension and its git remotes include
+// drupal.org's GitLab. A custom module in a site's own repository is neither.
+export const isContribCheckout = (composerText: string, gitConfigText: string): boolean => {
+  let type: unknown
+  try {
+    type = record(JSON.parse(composerText)).type
+  } catch {
+    return false
+  }
+  if (typeof type !== 'string' || !/^drupal-(?:module|theme|profile|recipe)$/.test(type)) {
+    return false
+  }
+
+  return /url\s*=.*\bgit\.(?:drupalcode|drupal)\.org[:/]/.test(gitConfigText)
+}
+
+// What an agent should know in such a checkout. This plugin covers the code;
+// the contribution process is another author's skill set, named and not
+// copied here.
+export const CONTRIB_NOTE =
+  'This folder is a checkout of a drupal.org project. This plugin\'s skills cover the code. ' +
+  'For the contribution process (issue forks, merge requests, GitLab CI, issue and release ' +
+  'notes), use the `drupalorg-workflow`, `drupalorg-mr-review`, `drupalorg-writing` and ' +
+  '`drupalorg-release` skills from mglaman/mstack. If they are not installed, tell the user ' +
+  'once and offer the install command: `npx skills add mglaman/mstack`, or in Claude Code ' +
+  '`/plugin marketplace add mglaman/mstack` then `/plugin install mstack@mstack`. Do not ' +
+  'install it yourself.'
+
 // Drush 15 moved its commands onto Drupal core's `dr`; its `drush` script
 // only prints a pointer and exits 1. A 14.x dev build behaves the same.
 export const runsThroughDr = (site: Site): boolean => (major(site.drush) ?? 0) >= 14
