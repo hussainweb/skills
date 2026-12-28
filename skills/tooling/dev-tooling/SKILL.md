@@ -1,6 +1,6 @@
 ---
 name: dev-tooling
-description: Check or set up a project's development toolchain against this author's standard — linters, type checkers, duplication and dead-code detection, CSS measurement, and the language and MCP servers the coding agent uses — for JavaScript, TypeScript, CSS, PHP, Drupal, Laravel, Python and Go. Use when the user asks to check, audit, set up or standardize a project's dev tooling. Not for fixing the findings those tools report, nor for Dependabot (that is dependabot-config).
+description: Check or set up a project's development toolchain against this author's standard — linters, type checkers, duplication and dead-code detection, CSS measurement, and the language and MCP servers the coding agent uses — for JavaScript, TypeScript, CSS, PHP, Drupal, Laravel, Python, Go, and Dart/Flutter. Use when the user asks to check, audit, set up or standardize a project's dev tooling. Not for fixing the findings those tools report, nor for Dependabot (that is dependabot-config).
 allowed-tools: Bash, Read, Write, Edit, Glob, Grep
 metadata:
   authors: "Hussain Abbas"
@@ -20,7 +20,7 @@ The catalog is the opinion; this file is only the loop. Tools, versions, configs
 
 ## The loop
 
-1. **Detect.** Run `python3 scripts/detect.py <project-dir>`. It prints facts: the layers; each JavaScript package with its package manager, TypeScript files and catalog tools with versions; Composer tools and whether each is required directly or arrives transitively; CSS grouped by the package that owns it; each Go module with its Go version and tool directives; the environment and whether DDEV is running; existing configs, with framework-scaffolded ones flagged; how tools are already run (GrumPHP, gulp, mise tasks, hooks, CI); gitignore rules that affect config file names; and machine binaries. Do not guess the stack from file names yourself; if the script misses something, fix the script.
+1. **Detect.** Run `python3 scripts/detect.py <project-dir>`. It prints facts: the layers; each JavaScript package with its package manager, TypeScript files and catalog tools with versions; Composer tools and whether each is required directly or arrives transitively; CSS grouped by the package that owns it; each Go module with its Go version and tool directives; each Dart/Flutter package with its SDK constraints, dependencies and `analysis_options.yaml` details; the environment and whether DDEV is running; existing configs, with framework-scaffolded ones flagged; how tools are already run (GrumPHP, gulp, mise tasks, hooks, CI); gitignore rules that affect config file names; and machine binaries. Do not guess the stack from file names yourself; if the script misses something, fix the script.
 
 2. **Load the catalogs** for the detected layers, in this order, and nothing else:
    - `references/universal.md` — always.
@@ -29,6 +29,7 @@ The catalog is the opinion; this file is only the loop. Tools, versions, configs
    - `references/php.md` for `php`, then `references/drupal.md` or `references/laravel.md` when those layers are present. A framework file replaces the matching PHP entries.
    - `references/python.md` for `python`.
    - `references/go.md` for `go`.
+   - `references/dart.md` for `dart`.
    - `references/agent.md` — always, last, because it depends on the layers above.
    - `references/docs-index.md` — when a detected framework has a recipe there, or a Grounded Docs server is registered. It turns the documentation index into rows of the status table.
 

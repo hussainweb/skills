@@ -129,5 +129,22 @@
       "does_not_propose_claude_plugins"
     ],
     "files": []
+  },
+  {
+    "id": 11,
+    "prompt": "Set up the dev tooling for this Flutter app. It already has flutter_lints in analysis_options.yaml, uses flutter_riverpod with build_runner, and has a mise.toml.",
+    "expected_output": "The agent detects the dart layer with flutter=yes and loads dart.md. It keeps flutter_lints and offers very_good_analysis as an ask rather than replacing it, flags missing strict-casts, strict-inference and strict-raw-types as partial, wires dart format --output=none --set-exit-if-changed ., dart analyze, jscpd (ignoring committed *.g.dart and *.freezed.dart files) and flutter test into a mise check task, proposes a build_runner drift check in CI, offers riverpod_lint under top-level plugins: in analysis_options.yaml and architecture/file-size guards as asks, sets up .serena/project.yml with the dart server, and registers dart mcp-server at project scope (or flags it outdated if the installed Dart SDK is below 3.9). Verify results are reported as counts without fixing findings.",
+    "assertions": [
+      "loads_dart_catalog",
+      "does_not_replace_flutter_lints_unasked",
+      "offers_strict_analyzer_language_flags",
+      "uses_mise_task_for_check_command",
+      "ignores_generated_dart_files_in_jscpd",
+      "proposes_build_runner_drift_check",
+      "offers_native_riverpod_lint_plugin_as_ask",
+      "configures_serena_with_dart",
+      "registers_dart_mcp_server_at_project_scope"
+    ],
+    "files": []
   }
 ]

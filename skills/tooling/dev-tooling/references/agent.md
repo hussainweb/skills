@@ -69,6 +69,7 @@ serena project create --language typescript --language php .
 | php, drupal, laravel | `php` | Intelephense. `php_phpactor` is the open-source alternative. |
 | python | `python_ty` | Uses ty, matching the Python layer. |
 | go | `go` | gopls, which must be on `PATH`; see `go.md`. |
+| dart | `dart` | Built-in Dart Analysis Server; needs `dart` on `PATH`; see `dart.md`. |
 | css with SCSS | `scss` | Ask; useful when the theme is maintained here, noise when the SCSS is vendored. |
 | drupal | `yaml` | Optional; useful for services and routing files. |
 
@@ -93,7 +94,7 @@ Some agents can run language servers themselves. They give diagnostics after eve
 }
 ```
 
-  When two enabled servers claim the same extension, the first registered wins and the other is skipped with a warning, so pick one server per extension. Whether a compound extension like `.blade.php` matches is unverified; check the agent's plugin errors after enabling it.
+  When two enabled servers claim the same extension, the first registered wins and the other is skipped with a warning, so pick one server per extension. Whether a compound extension like `.blade.php` matches is unverified; check the agent's plugin errors after enabling it. For Dart/Flutter, the built-in LSP command is `dart language-server --protocol=lsp` (nothing extra to install when `dart` is on `PATH`).
 
 ## Semble
 
@@ -205,6 +206,24 @@ gopls has an MCP mode that gives the agent Go-specific tools, among them workspa
 
 - **Guidance:** propose one line in `AGENTS.md` telling agents to run the diagnostics tool on edited Go files before running the tests, and to check symbol references before renaming or removing an exported symbol. Without it, agents fall back to Grep.
 - **Verify:** the agent's MCP list shows `gopls` connected, after the user approves the project server. An old gopls without the `mcp` subcommand fails here; upgrade it as a machine-scope action.
+
+### Dart & Flutter (`dart mcp-server`)
+
+Built into the Dart SDK. Gives the agent `dart analyze`, `dart fix`, `dart format`, `dart test`, `pub.dev` search, package URI reading (Dart 3.11+), and — when a Flutter app is running via the Dart Tooling Daemon (DTD) — live widget-tree inspection, hot reload, and runtime errors. Complements Serena's `dart` server rather than duplicating it.
+
+- **Tier:** usually, in a project with the `dart` layer.
+- **Minimum version:** Dart 3.9 (Flutter 3.35). An older `dart` binary on `PATH` lacks the `mcp-server` subcommand and reads as `outdated`. Dart 3.11+ (Flutter 3.41+) adds package-URI reading (`read_package_uris`).
+- **Entry:** needs only `dart` on `PATH`, so share it at project scope:
+
+```json
+{
+  "mcpServers": {
+    "dart": { "command": "dart", "args": ["mcp-server"] }
+  }
+}
+```
+
+- **Verify:** pipe an MCP `initialize` request into `dart mcp-server` (or check the agent's MCP list shows `dart` connected after the user approves the project server).
 
 ### Laravel Boost
 

@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
-PRUNE = {"node_modules", "vendor", ".git", "dist", "build", ".ddev", ".serena"}
+PRUNE = {"node_modules", "vendor", ".git", "dist", "build", ".ddev", ".serena", ".dart_tool", ".fvm"}
 
 # Catalog packages whose presence and version matter.
 JS_TOOLS = ["typescript", "@typescript/native-preview", "oxlint", "oxlint-tsgolint", "oxfmt",
@@ -32,6 +32,9 @@ PHP_TOOLS = ["drupal/core", "drupal/core-recommended", "drupal/core-dev", "drupa
              "rector/rector", "squizlabs/php_codesniffer", "vincentlanglet/twig-cs-fixer",
              "friendsoftwig/twigcs", "phpro/grumphp", "phpro/grumphp-shim",
              "drupal/ai_best_practices"]
+DART_TOOLS = ["very_good_analysis", "flutter_lints", "lints", "build_runner", "riverpod_lint",
+              "custom_lint", "flutter_riverpod", "riverpod", "hooks_riverpod", "go_router",
+              "mocktail", "mockito", "freezed", "json_serializable", "import_rules", "dcm"]
 
 
 def out(key, value):
@@ -238,6 +241,48 @@ if gomods or (ROOT / "go.work").exists():
     out("go.templ_files", len(matching(r"\.templ$")))
     out("go.tools_go", ", ".join(matching(r"(^|/)tools\.go$", 4)))
 
+# --- Dart / Flutter, per pubspec -----------------------------------------------------
+pubspecs = sorted(matching(r"(^|/)pubspec\.yaml$", 10), key=lambda m: (m != "pubspec.yaml", m))
+if pubspecs:
+    layers.append("dart")
+    for m in pubspecs:
+        d = str(Path(m).parent)
+        p = ROOT / d
+        text = (ROOT / m).read_text(errors="replace")
+        env_block = re.search(r"^environment:\s*$(.*?)(?=^[a-zA-Z0-9_-]+:|\Z)", text, re.M | re.S)
+        sdk = re.search(r"^\s+sdk:\s*['\"]?([^'\"#\n]+)", env_block.group(1), re.M) if env_block else None
+        fl_ver = re.search(r"^\s+flutter:\s*['\"]?([^'\"#\n]+)", env_block.group(1), re.M) if env_block else None
+        deps_block = re.search(r"^dependencies:\s*$(.*?)(?=^[a-zA-Z0-9_-]+:|\Z)", text, re.M | re.S)
+        dev_block = re.search(r"^dev_dependencies:\s*$(.*?)(?=^[a-zA-Z0-9_-]+:|\Z)", text, re.M | re.S)
+        deps_text = deps_block.group(1) if deps_block else ""
+        dev_text = dev_block.group(1) if dev_block else ""
+        is_flutter = bool(re.search(r"^\s+sdk:\s*flutter\b", deps_text, re.M) or re.search(r"^flutter:\s*$", text, re.M))
+        has_lock = (p / "pubspec.lock").exists()
+        has_pkg_cfg = (p / ".dart_tool" / "package_config.json").exists()
+        parts = [f"flutter={'yes' if is_flutter else 'no'}"]
+        if sdk:
+            parts.append(f"sdk={sdk.group(1).strip()}")
+        if fl_ver:
+            parts.append(f"flutter_sdk={fl_ver.group(1).strip()}")
+        parts.append(f"lock={'yes' if has_lock else 'no'}")
+        parts.append(f"installed={'yes' if has_pkg_cfg else 'no'}")
+        out(f"dart[{d}]", " ".join(parts))
+        locked = {}
+        if has_lock:
+            lock_text = (p / "pubspec.lock").read_text(errors="replace")
+            for lm in re.finditer(r"^  ([a-zA-Z0-9_]+):\s*\n((?:    .*\n)*)", lock_text, re.M):
+                lv = re.search(r'^\s+version:\s*"([^"]+)"', lm.group(2), re.M)
+                if lv:
+                    locked[lm.group(1)] = lv.group(1)
+        rows = []
+        for t in DART_TOOLS:
+            in_deps = bool(re.search(rf"^  {re.escape(t)}:", deps_text, re.M))
+            in_dev = bool(re.search(rf"^  {re.escape(t)}:", dev_text, re.M))
+            where = "dependencies" if in_deps else "dev_dependencies" if in_dev else None
+            if where:
+                rows.append(f"{t} [{where}" + (f" {locked[t]}" if t in locked else "") + "]")
+        out(f"dart[{d}].tools", ", ".join(rows))
+
 out("layers", " ".join(layers))
 
 # --- Environment ------------------------------------------------------------------------
@@ -252,7 +297,7 @@ if ddev_cfg.exists():
     out("environment.ddev", f"type={m.group(1) if m else '?'} status={state}")
 if (ROOT / "docker-compose.yml").exists() or (ROOT / "compose.yaml").exists():
     out("environment.compose", "yes")
-for f in (".tool-versions", "mise.toml", ".mise.toml", ".nvmrc", ".node-version"):
+for f in (".tool-versions", "mise.toml", ".mise.toml", ".nvmrc", ".node-version", ".fvmrc"):
     if (ROOT / f).exists():
         out("environment.version_file", f)
 
@@ -277,6 +322,7 @@ CONFIGS = {
     "ruff": r"(^|/)\.?ruff\.toml$",
     "ty": r"(^|/)ty\.toml$",
     "golangci": r"(^|/)\.golangci\.(ya?ml|toml|json)$",
+    "analysis_options": r"(^|/)analysis_options\.yaml$",
     "serena": r"(^|/)\.serena/project\.yml$",
     "mcp": r"(^|/)(\.mcp\.json|\.agents/mcp_config\.json|opencode\.jsonc?|\.codex/config\.toml)$",
 }
@@ -315,6 +361,25 @@ for f in sorted(matching(r"(^|/)vite\.config\.[cm]?[jt]s$"), key=lambda p: (p.co
 for f in matching(r"(^|/)\.golangci\.(ya?ml|toml|json)$", 4):
     v = re.search(r"""^["']?version["']?\s*[:=]\s*["']?(\d)""", (ROOT / f).read_text(errors="replace"), re.M)
     out(f"config.golangci.version[{f}]", v.group(1) if v else "1 (no version key)")
+for f in matching(r"(^|/)analysis_options\.yaml$", 4):
+    ao = (ROOT / f).read_text(errors="replace")
+    inc = re.search(r"^include:\s*(\S+)", ao, re.M)
+    strict = [k for k in ("strict-casts", "strict-inference", "strict-raw-types") if re.search(rf"^\s+{k}:\s*true\b", ao, re.M)]
+    top_plugins_block = re.search(r"^plugins:\s*$(.*?)(?=^[a-zA-Z0-9_-]+:|\Z)", ao, re.M | re.S)
+    top_plugins = re.findall(r"^  (?:-\s*)?([a-zA-Z0-9_]+)", top_plugins_block.group(1), re.M) if top_plugins_block else []
+    analyzer_block = re.search(r"^analyzer:\s*$(.*?)(?=^[a-zA-Z0-9_-]+:|\Z)", ao, re.M | re.S)
+    legacy_plugins_block = re.search(r"^  plugins:\s*$(.*?)(?=^  [a-zA-Z0-9_-]+:|\Z)", analyzer_block.group(1), re.M | re.S) if analyzer_block else None
+    legacy_plugins = re.findall(r"^\s+-\s*([a-zA-Z0-9_]+)", legacy_plugins_block.group(1), re.M) if legacy_plugins_block else []
+    details = []
+    if inc:
+        details.append(f"include={inc.group(1)}")
+    if strict:
+        details.append(f"strict={' '.join(strict)}")
+    if top_plugins:
+        details.append(f"plugins={' '.join(top_plugins)}")
+    if legacy_plugins:
+        details.append(f"legacy_plugins={' '.join(legacy_plugins)}")
+    out(f"config.analysis_options.details[{f}]", " ".join(details) if details else "empty")
 py = (ROOT / "pyproject.toml").read_text() if (ROOT / "pyproject.toml").exists() else ""
 for t in ("ruff", "ty", "mypy", "pyright"):
     if re.search(rf"^\[tool\.{t}", py, re.M):
@@ -329,6 +394,7 @@ ORCH = {
     "gulp": r"(^|/)gulpfile\.[cm]?[jt]s$",
     "githooks-dir": r"^\.githooks/",
     "makefile": r"^(GNU)?[Mm]akefile$",
+    "melos": r"^melos\.ya?ml$",
     "github-actions": r"^\.github/workflows/",
     "gitlab-ci": r"^\.gitlab-ci\.yml$",
     "bitbucket": r"^bitbucket-pipelines\.yml$",
@@ -355,12 +421,15 @@ if IN_GIT:
                   ".oxlintrc.json", "stylelint.config.mjs", ".mcp.json", ".serena/project.yml", ".golangci.yml"]
     if webroot and webroot != ".":
         candidates += [f"{webroot}/core/x", f"{webroot}/modules/contrib/x", f"{webroot}/sites/default/files/x"]
+    if "dart" in layers:
+        candidates += [".dart_tool/x"]
     ignored = [c.removesuffix("/x") for c in candidates
                if run("git", "check-ignore", "-q", "--no-index", c)[0] == 0]
     out("gitignore.ignores", ", ".join(ignored))
 
 # --- Machine ----------------------------------------------------------------------------
 for b in ("node", "npm", "pnpm", "composer", "php", "uv", "serena", "claude", "go",
+          "dart", "flutter", "fvm",
           "laravel-lsp", "intelephense", "phpactor", "ddev", "semble", "gopls", "golangci-lint", "mise"):
     out(f"bin.{b}", "yes" if shutil.which(b) else "no")
 if shutil.which("serena"):
@@ -368,3 +437,10 @@ if shutil.which("serena"):
 if shutil.which("golangci-lint"):
     v = re.search(r"version\s+v?(\S+)", run("golangci-lint", "version")[1])
     out("bin.golangci-lint.version", v.group(1) if v else None)
+if shutil.which("dart"):
+    try:
+        r = subprocess.run(["dart", "--version"], cwd=ROOT, capture_output=True, text=True, timeout=10)
+        dv = re.search(r"Dart SDK version:\s*(\S+)", (r.stdout or "") + (r.stderr or ""))
+        out("bin.dart.version", dv.group(1) if dv else None)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
