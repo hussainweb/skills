@@ -271,6 +271,65 @@ Use `package-ecosystem: "pip"` for `requirements.txt` / plain `pyproject.toml`, 
       prefix: "go"
 ```
 
+## Dart / Flutter (pub)
+
+Pair with a `github-actions` entry. Drop any family not in `pubspec.yaml` (and its
+matching `exclude-patterns` from `minor-and-patch`).
+
+Dependabot does not support `dependency-type: "development"` on `pub`, so `lint-and-dev`
+matches by package name patterns instead. Omit `gradle`, `swift`, and `cocoapods` entries
+unless the native platform wrappers manage dependencies separately from Flutter plugins —
+bumping native wrappers out of lockstep with Flutter plugins tends to break builds.
+
+```yaml
+  - package-ecosystem: "pub"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      flutter-official:
+        patterns:
+          - "flutter_*"
+          - "dart_*"
+      firebase:
+        patterns:
+          - "firebase_*"
+          - "cloud_*"
+      riverpod:
+        patterns:
+          - "*riverpod*"
+      lint-and-dev:
+        patterns:
+          - "very_good_analysis"
+          - "flutter_lints"
+          - "lints"
+          - "build_runner"
+          - "*_generator"
+          - "*_lint"
+          - "mocktail"
+          - "mockito"
+      minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "flutter_*"
+          - "dart_*"
+          - "firebase_*"
+          - "cloud_*"
+          - "*riverpod*"
+          - "very_good_analysis"
+          - "flutter_lints"
+          - "lints"
+          - "build_runner"
+          - "*_generator"
+          - "*_lint"
+          - "mocktail"
+          - "mockito"
+```
+
 ## Minimal repo
 
 A library, a role, a template — one workflow directory and nothing else. This is a

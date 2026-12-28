@@ -1,6 +1,6 @@
 ---
 name: dependabot-config
-description: Write or review a repository's `.github/dependabot.yml` following this author's conventions. Use this skill whenever a Dependabot config is being created, edited, reviewed, or copied into a new repo, when setting up automated dependency updates for a project, or when the user says "dependabot config", "dependabot.yml", "set up dependabot", "group the dependabot PRs", "too many dependabot PRs", or asks why a dependency is never updated. Covers composer, npm, github-actions, docker-compose, pip/uv, and gomod. Not for merging Dependabot PRs — that is merge-dependabot-prs.
+description: Write or review a repository's `.github/dependabot.yml` following this author's conventions. Use this skill whenever a Dependabot config is being created, edited, reviewed, or copied into a new repo, when setting up automated dependency updates for a project, or when the user says "dependabot config", "dependabot.yml", "set up dependabot", "group the dependabot PRs", "too many dependabot PRs", or asks why a dependency is never updated. Covers composer, npm, github-actions, docker-compose, pip/uv, gomod, and pub. Not for merging Dependabot PRs — that is merge-dependabot-prs.
 allowed-tools: Bash, Read, Write, Edit, Glob, Grep
 metadata:
   authors: "Hussain Abbas"
@@ -83,7 +83,8 @@ vulnerability fix back.
 
 1. **Find the manifests.** Look for `composer.json`, `package.json` (in *every*
    directory — themes and test suites count), `Dockerfile`/`docker-compose.yml`,
-   `requirements.txt`/`pyproject.toml`/`uv.lock`, `go.mod`, and `.github/workflows/`.
+   `requirements.txt`/`pyproject.toml`/`uv.lock`, `go.mod`, `pubspec.yaml`, and
+   `.github/workflows/`.
 2. **One `updates:` entry per ecosystem per directory** — unless `directories:` can
    collapse them, see below.
 3. **Read the actual dependency list** before writing groups. Groups are only useful if
@@ -203,6 +204,13 @@ Tailwind, Drizzle, Playwright, linters (`eslint*`, `stylelint*`, `@biomejs/*`),
 `@types/*`, and test runners.
 
 **Laravel (composer)** — `laravel/*` plus `illuminate/*`, then Filament/Spatie/testing.
+
+**Dart / Flutter (pub)** — official `flutter_*`/`dart_*` packages, `firebase_*`/`cloud_*`,
+`*riverpod*`, a pattern-based `lint-and-dev` group (Dependabot does not support
+`dependency-type` on `pub`), and a `minor-and-patch` fallback that excludes those named
+families. Pair with `github-actions`; omit `gradle`, `swift`, and `cocoapods` on standard
+Flutter apps unless native platform wrappers manage dependencies outside Flutter plugins,
+since independent native bumps frequently break plugin compatibility.
 
 ### When a group is wrong
 
