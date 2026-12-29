@@ -4,7 +4,7 @@ description: Write or review a repository's `.github/dependabot.yml` following t
 allowed-tools: Bash, Read, Write, Edit, Glob, Grep
 metadata:
   authors: "Hussain Abbas"
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Dependabot config
