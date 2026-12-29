@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url'
 
 import { record, reminder, targets, type Seen } from './calls.ts'
 
-const NAME = 'batch-interactive-calls'
+const NAME = 'code-mode'
 const STALE_MS = 24 * 60 * 60_000
 
 export type Agent = 'codex' | 'antigravity'

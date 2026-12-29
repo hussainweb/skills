@@ -10,8 +10,9 @@ import { Plugin, Skill } from '@opencode/plugin'
 
 import { record, reminder, targets, type Seen } from '../core/calls.ts'
 
-const NAME = 'batch-interactive-calls'
-const SKILL = fileURLToPath(new URL(`../skills/${NAME}/SKILL.md`, import.meta.url))
+const NAME = 'code-mode'
+const SKILL_NAME = 'batch-interactive-calls'
+const SKILL = fileURLToPath(new URL(`../skills/${SKILL_NAME}/SKILL.md`, import.meta.url))
 
 // A SKILL.md's description and the text after its frontmatter.
 const parse = (text: string): { description: string; content: string } => {
@@ -28,10 +29,10 @@ export default Plugin.define({
     try {
       const { description, content } = parse(readFileSync(SKILL, 'utf8'))
       await ctx.skill.transform(editor => {
-        if (editor.get(NAME) !== undefined) return
+        if (editor.get(SKILL_NAME) !== undefined) return
         editor.add({
-          id: Skill.ID.make(NAME),
-          name: Skill.Name.make(NAME),
+          id: Skill.ID.make(SKILL_NAME),
+          name: Skill.Name.make(SKILL_NAME),
           description,
           path: Skill.Info.fields.path.make(SKILL),
           content,

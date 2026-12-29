@@ -1,5 +1,5 @@
 {
-  "batch-interactive-calls": {
+  "code-mode": {
     "PreToolUse": [
       {
         "matcher": "run_command",
@@ -15,7 +15,7 @@
     "PreInvocation": [
       {
         "type": "command",
-        "command": "d=\"${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/batch-interactive-calls/pending\"; [ -d \"$d\" ] && [ -n \"$(ls -A \"$d\")\" ] || exit 0; exec node --no-warnings core/hook.ts --agent antigravity --inject",
+        "command": "d=\"${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/code-mode/pending\"; [ -d \"$d\" ] && [ -n \"$(ls -A \"$d\")\" ] || exit 0; exec node --no-warnings core/hook.ts --agent antigravity --inject",
         "timeout": 10
       }
     ]

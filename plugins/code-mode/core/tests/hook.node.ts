@@ -11,7 +11,7 @@ import { callOf } from '../hook.ts'
 
 const HOOK = fileURLToPath(new URL('../hook.ts', import.meta.url))
 const PLUGIN = fileURLToPath(new URL('../../', import.meta.url))
-const NAME = 'batch-interactive-calls'
+const NAME = 'code-mode'
 
 // A runtime folder of the test's own, so nothing of the user's is touched.
 const runtime = () => mkdtempSync(join(tmpdir(), `${NAME}-`))

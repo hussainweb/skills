@@ -1,9 +1,9 @@
 {
-  "name": "batch-interactive-calls",
+  "name": "code-mode",
   "version": "0.1.0",
   "description": "Fewer approval prompts from an agent: a skill for planning multi-step work on a remote host, an API or a secret manager as a few scripts instead of a string of one-liners, and a hook that reminds the agent of it when a run of SSH, 1Password CLI or sudo commands shows it has gone back to one-liners. The hook never blocks or rewrites a command",
   "author": {
     "name": "Hussain Abbas"
   },
-  "hooks": "./claude-code/hooks.json"
+  "hooks": "./codex/hooks.json"
 }

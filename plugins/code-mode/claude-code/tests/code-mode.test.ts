@@ -15,7 +15,7 @@ const engine = (on: On) => {
   return ran
 }
 
-const reminded = (result: unknown): boolean => JSON.stringify(result).includes('batch-interactive-calls:')
+const reminded = (result: unknown): boolean => JSON.stringify(result).includes('code-mode:')
 
 test('the reminder arrives with the command that reaches the threshold, once', async ($, on) => {
   const ran = engine(on)

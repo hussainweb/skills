@@ -100,9 +100,9 @@ test('a target left alone past the window is forgotten', () => {
 })
 
 test('the reminder names what was repeated and points at the skill', () => {
-  const message = reminder('batch-interactive-calls', ['ssh:box', 'op'])
+  const message = reminder('code-mode', ['ssh:box', 'op'])
 
-  assert.match(message, /^batch-interactive-calls: /)
+  assert.match(message, /^code-mode: /)
   assert.match(message, /SSH to `box` and the 1Password CLI/)
   assert.match(message, /batch-interactive-calls skill/)
 })
