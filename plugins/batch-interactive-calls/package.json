@@ -1,0 +1,9 @@
+{
+  "name": "batch-interactive-calls",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./opencode/server.ts"
+  }
+}

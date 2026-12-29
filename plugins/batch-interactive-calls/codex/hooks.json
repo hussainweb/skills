@@ -1,0 +1,17 @@
+{
+  "description": "batch-interactive-calls for Codex: after a shell command, reminds the model to batch its work when a run of SSH, 1Password CLI or sudo commands reaches the threshold. It never blocks or rewrites anything.",
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node --no-warnings \"${PLUGIN_ROOT}/core/hook.ts\" --agent codex",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

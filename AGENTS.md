@@ -3,8 +3,8 @@
 ## Versions
 
 A skill's version is `metadata.version` in its `SKILL.md`. A plugin's version is `version` in
-each of its manifests (`plugin.json`, `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`);
-keep those equal.
+each of its manifests (`plugin.json`, `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json`,
+and the `package.json` Opencode reads where a plugin has one); keep those equal.
 
 - **At most one bump per push.** Between two pushes to `origin`, a skill or plugin goes up
   by one version at most, however many commits or conversations the change took. A push

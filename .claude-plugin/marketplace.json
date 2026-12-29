@@ -1,10 +1,15 @@
 {
   "name": "hussainweb",
-  "description": "Hussain Abbas's agent plugins: beads, drupal, git, model-bar, no-attribution and system-walkthrough",
+  "description": "Hussain Abbas's agent plugins: batch-interactive-calls, beads, drupal, git, model-bar, no-attribution and system-walkthrough",
   "owner": {
     "name": "Hussain Abbas"
   },
   "plugins": [
+    {
+      "name": "batch-interactive-calls",
+      "source": "./plugins/batch-interactive-calls",
+      "description": "Fewer approval prompts from an agent: a skill for planning multi-step work on a remote host, an API or a secret manager as a few scripts instead of a string of one-liners, and a hook that reminds the agent of it when a run of SSH, 1Password CLI or sudo commands shows it has gone back to one-liners. The hook never blocks or rewrites a command"
+    },
     {
       "name": "beads",
       "source": "./plugins/beads",
