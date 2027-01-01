@@ -1,6 +1,6 @@
 ---
 name: dev-tooling
-description: Check or set up a project's development toolchain against this author's standard — linters, type checkers, duplication and dead-code detection, CSS measurement, and the language and MCP servers the coding agent uses — for JavaScript, TypeScript, CSS, PHP, Drupal, Laravel, Python, Go, and Dart/Flutter. Use when the user asks to check, audit, set up or standardize a project's dev tooling. Not for fixing the findings those tools report, nor for Dependabot (that is dependabot-config).
+description: Check or set up a project's development toolchain against this author's standard — linters, type checkers, duplication and dead-code detection, CSS measurement, and the language and MCP servers the coding agent uses — for JavaScript, TypeScript, CSS, PHP, Drupal, Laravel, Python, Go, Dart/Flutter, and Rust. Use when the user asks to check, audit, set up or standardize a project's dev tooling. Not for fixing the findings those tools report, nor for Dependabot (that is dependabot-config).
 allowed-tools: Bash, Read, Write, Edit, Glob, Grep
 metadata:
   authors: "Hussain Abbas"
@@ -20,7 +20,7 @@ The catalog is the opinion; this file is only the loop. Tools, versions, configs
 
 ## The loop
 
-1. **Detect.** Run `python3 scripts/detect.py <project-dir>`. It prints facts: the layers; each JavaScript package with its package manager, TypeScript files and catalog tools with versions; Composer tools and whether each is required directly or arrives transitively; CSS grouped by the package that owns it; each Go module with its Go version and tool directives; each Dart/Flutter package with its SDK constraints, dependencies and `analysis_options.yaml` details; the environment and whether DDEV is running; existing configs, with framework-scaffolded ones flagged; how tools are already run (GrumPHP, gulp, mise tasks, hooks, CI); gitignore rules that affect config file names; and machine binaries. Do not guess the stack from file names yourself; if the script misses something, fix the script.
+1. **Detect.** Run `python3 scripts/detect.py <project-dir>`. It prints facts: the layers; each JavaScript package with its package manager, TypeScript files and catalog tools with versions; Composer tools and whether each is required directly or arrives transitively; CSS grouped by the package that owns it; each Go module with its Go version and tool directives; each Dart/Flutter package with its SDK constraints, dependencies and `analysis_options.yaml` details; each `Cargo.toml` with its place in the workspace, edition, `rust-version`, targets and lint inheritance, plus the toolchain file, whether `Cargo.lock` is tracked, `unsafe` in the project's own source, and whether the Rust toolchain is on the host, only in a container, or nowhere; the environment and whether DDEV is running; existing configs, with framework-scaffolded ones flagged; how tools are already run (GrumPHP, gulp, mise tasks, hooks, CI); gitignore rules that affect config file names; and machine binaries. Do not guess the stack from file names yourself; if the script misses something, fix the script.
 
 2. **Load the catalogs** for the detected layers, in this order, and nothing else:
    - `references/universal.md` — always.
@@ -30,6 +30,7 @@ The catalog is the opinion; this file is only the loop. Tools, versions, configs
    - `references/python.md` for `python`.
    - `references/go.md` for `go`.
    - `references/dart.md` for `dart`.
+   - `references/rust.md` for `rust`.
    - `references/agent.md` — always, last, because it depends on the layers above.
    - `references/docs-index.md` — when a detected framework has a recipe there, or a Grounded Docs server is registered. It turns the documentation index into rows of the status table.
 
@@ -48,7 +49,7 @@ The catalog is the opinion; this file is only the loop. Tools, versions, configs
 
    "Where" is the manifest directory for per-package tools, or "machine" or "agent".
 
-   **Evidence, in order:** the manifest (`composer.json`, `package.json`), then the lock file, then the install (`vendor/`, `node_modules/`). A tool that arrives transitively through a meta-package counts as present. When dependencies are not installed or the environment is stopped, say so at the top of the report. Statuses then rest on manifests and lock files, and verification waits for an install.
+   **Evidence, in order:** the manifest (`composer.json`, `package.json`, `Cargo.toml`), then the lock file, then the install (`vendor/`, `node_modules/`). A tool that arrives transitively through a meta-package counts as present. When dependencies are not installed, the environment is stopped, or the toolchain is not on the machine, say so at the top of the report. Statuses then rest on manifests and lock files, and verification waits for an install.
 
    **Also in use:** list tools the project runs that the catalog does not cover, such as phpmd or Lighthouse CI, in one line. Do not evaluate them.
 
@@ -76,6 +77,7 @@ The catalog is the opinion; this file is only the loop. Tools, versions, configs
 - **Wire into the existing pipeline.** Before adding a package or Composer script, check the orchestrators the detect script lists. If GrumPHP, gulp, a hook manager or CI already runs a tool, add the new tool there or propose it there. Do not create a parallel script for something the pipeline already runs.
 - **Respect each directory.** Install with the package manager the detect script names for that manifest directory. A Drupal theme's tooling goes in the theme, not the repository root. Workspace members install through the root.
 - **Route through the environment.** In a DDEV project, run Composer, PHP and Node commands through `ddev` (the `ddev` skill has the rules). Machine-scope tools and agent-side servers run on the host.
+- **A toolchain that lives only in a container stays there.** When the detect script reports a language's toolchain as container only, as it does for Rust, run project commands through that container and define the check command so it works that way. Do not install the toolchain on the host to make a row present: machine-scope rows that need it become asks, with the project's choice as the reason. Check mode never starts or builds a container; it reads manifests and says so.
 - **Match the installed platform.** Tool versions follow the installed framework and runtime, not the newest ones. A Drupal 11 site on PHP 8.3 gets tools that support Drupal 11 and PHP 8.3, not the ones for Drupal 12.
 - **Dev dependencies only.** Nothing in this catalog belongs in production dependencies.
 - **Merge configs, never overwrite them.** When a config file exists, add to it, and keep includes and settings you did not write. When a tool's `init` command would overwrite an existing file, write the config by hand instead.

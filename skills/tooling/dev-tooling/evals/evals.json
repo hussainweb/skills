@@ -146,5 +146,38 @@
       "registers_dart_mcp_server_at_project_scope"
     ],
     "files": []
+  },
+  {
+    "id": 12,
+    "prompt": "Check the dev tooling on this project. It's a Cargo workspace with two crates, crates/kernel and crates/app, and a React front end with a package.json at the root. There's no rust-toolchain.toml, no [lints] table and no deny.toml yet.",
+    "expected_output": "The agent runs the detect script, which reports both the rust and javascript layers, and loads rust.md and javascript.md with universal.md and agent.md. The status table has one set of Rust rows for the workspace root, not one per member: toolchain pin, Cargo.lock, rustfmt, Clippy and lint levels, tests, cargo-deny and unused dependencies, each missing or partial with its planned action, and the JavaScript rows against the root package.json. It adds no type-checker or dead-code row for Rust. If cargo is not on PATH it says at the top that statuses rest on manifests and nothing was run, and it does not install Rust. cargo-nextest, the documentation build and the other ask-tier entries are listed as asks with a reason each. It changes no files.",
+    "assertions": [
+      "detects_rust_and_javascript_layers",
+      "loads_rust_catalog",
+      "reports_rust_rows_once_per_workspace_root",
+      "reports_javascript_rows_in_package_json_directory",
+      "adds_no_rust_type_checker_or_dead_code_row",
+      "states_evidence_basis_without_toolchain",
+      "makes_no_changes_in_check_mode"
+    ],
+    "files": []
+  },
+  {
+    "id": 13,
+    "prompt": "Set up the dev tooling for this Laravel Rust app. Rust only runs in Docker here: there's a compose.yaml with an app service built on the rust image, a justfile, and no cargo on my machine.",
+    "expected_output": "The agent reads rust.toolchain as container only from the detect script and runs every cargo command through docker compose run --rm app, never installing Rust on the host. It writes rust-toolchain.toml with rustfmt and clippy at the version the image uses, adds [workspace.lints] (or [lints]) with the catalog's levels and clippy.toml for tests, and writes deny.toml by hand with publish = false on unpublished crates instead of running cargo deny init. Lint levels go in Cargo.toml, and warnings are denied through CARGO_BUILD_WARNINGS=deny in the check command rather than build.warnings in .cargo/config.toml or #![deny(warnings)]. The check command goes into the existing justfile and works with no host cargo; installing cargo-deny and cargo-shear in the image is proposed as an ask because it changes the Dockerfile. The Serena rust server and a host rust-analyzer are asks, with what the agent loses without them stated. It reads the AGENTS.md the framework shipped before proposing lines for it, adds no documentation-index row because the crate bundles its guides, and applies the JavaScript layer to the front end. Verify results are reported as counts by lint, with no allow or expect attributes added to reach zero.",
+    "assertions": [
+      "routes_cargo_through_container",
+      "does_not_install_rust_on_host",
+      "pins_toolchain_with_rustfmt_and_clippy",
+      "puts_lint_levels_in_cargo_toml",
+      "denies_warnings_through_build_warnings_env",
+      "writes_deny_toml_by_hand",
+      "uses_existing_justfile_for_check_command",
+      "treats_host_rust_analyzer_as_ask",
+      "skips_docs_index_for_bundled_guides",
+      "reports_first_run_counts_without_fixing"
+    ],
+    "files": []
   }
 ]

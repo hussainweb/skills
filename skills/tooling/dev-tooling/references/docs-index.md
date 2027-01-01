@@ -22,7 +22,7 @@ In check mode, these rows come from `list_libraries` and `find_version`, which o
 
 ## The loop
 
-1. **Versions.** Read each framework's version from the detect script: `drupal.core`, `laravel.framework`, and `js[<dir>].frameworks`, which prints the declared range and the installed version. Prefer the installed or locked version over the range.
+1. **Versions.** Read each framework's version from the detect script: `drupal.core`, `laravel.framework`, `rust[<dir>].frameworks`, which prints the locked version, and `js[<dir>].frameworks`, which prints the declared range and the installed version. Prefer the installed or locked version over the range.
 2. **What is indexed.** Call `list_libraries`, then `find_version` with `targetVersion` set to `<major>.x` for each framework. A version counts as indexed only when the major matches; `find_version` and `search_docs` fall back to the closest older version, so a project on Laravel 13 is served Laravel 12 without a warning.
 3. **Offer the missing ones.** List each missing framework and version with its recipe in one line, and scrape only the ones the user agrees to. The index is shared by everyone who uses the server, so a scrape is not a private change.
 4. **Scrape** with `scrape_docs`, using the recipe's arguments. It returns a job ID; poll `get_job_info` until the status is `completed` or `failed`. A large site takes several minutes.
@@ -81,6 +81,16 @@ Each recipe states the arguments for `scrape_docs`, the check queries, and the d
 - **Older majors:** the site says older versions are published at `/docs/<major>/...`. Untested; use that start URL for a project behind the current major, and check the results' URLs carry the version.
 - **Check queries:** "server actions revalidate cache" from `/getting-started/revalidating`, "generateStaticParams" with a result from `/api-reference/`.
 - **Tested:** 2026-10-19, the current docs (Next.js 16). The site serves Markdown and an `llms.txt`, so pages arrive clean.
+
+### Laravel Rust
+
+- **Skip when** the application has the framework's own guidance, which a new one does: `AGENTS.md`, skills under `.agents/skills/`, and the complete guides bundled inside the `laravel-rust` crate at the exact version in `Cargo.lock`. The `writing-laravel-rust-apps` skill has a script that prints the path to them. That is closer to the project's version than any index, in the way Laravel Boost is for Laravel. Add no row; say in one line that the bundled guides cover it.
+- **Status: unsettled**, for an application without that guidance (an older one, or one where it was removed) or when the user asks for the index anyway. No crawl has been tested. Report it with the reason rather than attempting one.
+- **What is known** (read 2026-12-31 and 2027-01-01, not crawled):
+  - The documentation is at `https://laravel.com/rust/docs`, published as version `0.x`, with pages under `/rust/docs/0.x/<page>`. `https://laravel.com/docs/rust` returns 404.
+  - Every page has a Markdown variant at the same URL with `.md` added, and `https://laravel.com/rust/docs.md` is a Markdown index of them, so pages should arrive clean.
+  - The framework is in beta, and `0.x` is one label for every release before 1.0. An index labelled `0.0.0` would not say which `0.x` release it was crawled at, so record the crawl date and re-crawl after a framework upgrade.
+- **Likely route:** start at `https://laravel.com/rust/docs/0.x` with `hostname` scope and an include pattern for `/rust/docs/0.x`, as the Laravel recipe does, library `laravel-rust`. Test it under a throwaway library name first, per "Adding a recipe", with check queries from `/routing`, `/migrations` and `/queues`.
 
 ### Drupal
 

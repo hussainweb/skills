@@ -70,9 +70,13 @@ serena project create --language typescript --language php .
 | python | `python_ty` | Uses ty, matching the Python layer. |
 | go | `go` | gopls, which must be on `PATH`; see `go.md`. |
 | dart | `dart` | Built-in Dart Analysis Server; needs `dart` on `PATH`; see `dart.md`. |
+| rust | `rust` | rust-analyzer, with `cargo` and `rustc` on the host; see the Rust note below. |
 | css with SCSS | `scss` | Ask; useful when the theme is maintained here, noise when the SCSS is vendored. |
 | drupal | `yaml` | Optional; useful for services and routing files. |
 
+- **Rust:** Serena's `rust` server runs rust-analyzer on the host. It looks for the rustup component first, because that one matches the project's toolchain, and when rustup is there without it, Serena runs `rustup component add rust-analyzer` itself on first start; say so, since that changes the machine. Without rustup it takes a `rust-analyzer` on `PATH`, such as one pinned in mise. Do not add `rust-analyzer` to the `components` in `rust-toolchain.toml` for this: CI and every container would download it too. The first start on a large workspace takes minutes, while rust-analyzer loads the dependency graph and runs build scripts.
+
+  rust-analyzer does not work alone. It calls `cargo` to find the workspace and `rustc` for the target's settings, so a standalone binary on a host with neither starts and resolves nothing. When the detect script prints `rust.toolchain: container only`, the `rust` server is therefore an ask, and the ask is really "install Rust on the host", which the project chose not to do. Give the cost of declining in one line: no symbol search, references or symbol-level edits for Rust through Serena, so the agent works from Grep (and Semble, if installed), and learns about errors only by running the check command in the container. That is slower per edit but complete. Leave `rust` out of `language_servers` in that case, so the health check does not fail on every machine.
 - **Git:** commit `project.yml`, which Serena writes to be versioned. The first `serena project index` writes `.serena/.gitignore` with `/cache` and `/project.local.yml`; add `/logs` to it, because `health-check` writes logs there and Serena does not ignore them. If the project was created but never indexed, write that file yourself with all three lines. `.serena/memories/` stays tracked by default; leave that choice to the user.
 - **Index:** `serena project index` builds the symbol cache. Run it after creating the config in a large codebase; say it can take minutes.
 - **Verify:** `serena project health-check` passes. Report any server that fails to start; a missing runtime such as Node or PHP is the usual cause.
@@ -121,8 +125,9 @@ Some frameworks ship their own guidance packages for agents: guidelines, skills 
 
 - Drupal: `drupal/ai_best_practices`, in `drupal.md`.
 - Laravel: Laravel Boost, in `laravel.md`.
+- Laravel Rust: nothing to install. A new application ships its guidance; see `rust.md`.
 
-Both manage a marked region inside `AGENTS.md` and leave the rest of the file alone. They may also write agent-specific files such as `CLAUDE.md`; `AGENTS.md` stays the one place for guidance, and those files only refer to it. When the project already has hand-written agent files, read them first and say what the package will add.
+The first two manage a marked region inside `AGENTS.md` and leave the rest of the file alone. They may also write agent-specific files such as `CLAUDE.md`; `AGENTS.md` stays the one place for guidance, and those files only refer to it. When the project already has hand-written agent files, read them first and say what the package will add.
 
 ## Documentation index
 
