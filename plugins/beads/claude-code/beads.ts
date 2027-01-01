@@ -225,7 +225,7 @@ export const countBdWrites = (command: string): number => command.match(BD_WRITE
 export const CHECKPOINT_PROMPT = `Beads checkpoint: this conversation is about to be compacted, and the summary will drop detail. Record in beads, now, whatever this conversation knows that beads does not, so a fresh agent could continue from \`bd prime\` and \`bd show <id>\` alone:
 
 - For each bead with work left (claimed, in progress or touched here), add a dated resume note with \`bd comment <id> "..."\`: what is done (with commit hashes), what is left, the very next step, how to verify it, and anything uncommitted. Never write to the notes field (\`bd note\`, \`--append-notes\`, \`--notes\`): it is one field, and a second machine writing to it blocks syncing.
-- Create beads (\`bd create\`) for new work found and for work deliberately postponed, with the reason; use \`--deps discovered-from:<id>\` where it came out of another bead.
+- Create beads (\`bd create\`) for new work found and for work deliberately postponed, with the reason; use \`--deps discovered-from:<id>\` where it came out of another bead, and \`--deps parent-child:<epic>\` to put one under an epic, never \`--parent\` (its numbered ids collide with another machine's).
 - Record decisions made, and open questions with the options discussed, as comments on the beads they belong to.
 
 Only comment and create. Don't close beads, change their status, add memories, commit or push: those wait for the user's /beads-handoff. Run \`bd show <id>\` first where you need to see what a bead already says, in its notes and its comments. Ask nothing; if there is nothing to record, say so. End with one line listing the beads you wrote to.`

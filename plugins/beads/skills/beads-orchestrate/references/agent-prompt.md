@@ -174,7 +174,8 @@ State preconditions for risky pushes explicitly, with the fallback:
 >   exact function names, file paths, invariants, anything surprising.
 >   Example: `bd comment <next> "can(user, action) lives in packages/shared/src/roles/permissions.ts; it is pure and must stay free of DB imports so the client bundle can use it."`
 > - File anything out of scope as a new bead (`bd create ... --deps discovered-from:<id>`)
->   rather than doing it.
+>   rather than doing it. To put a bead under an epic, add `parent-child:<epic>` to `--deps`;
+>   never use `--parent`, whose numbered ids collide with ones made on another machine.
 > - Use `bd remember` only for facts every future session needs (a convention, a trap), not
 >   for progress.
 > - Close each bead when its acceptance criteria are met: `bd close <id> --reason "<what shipped, commits>"`.

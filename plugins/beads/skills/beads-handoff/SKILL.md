@@ -37,6 +37,12 @@ most of what was said in the conversation goes nowhere at all.
   in the field under NOTES; read both, write only comments.
 - **One confirmation, then apply.** Gather everything first and show the user one plan.
   Apply nothing before they confirm it, and apply exactly what they confirmed.
+- **A child bead is linked, not numbered.** Put a new bead under an epic with
+  `bd create "..." --deps parent-child:<epic>`, never `--parent <epic>`. `--parent` takes
+  the next number from a counter on the parent (`site-40.3`), and two machines that each
+  add a child before syncing get the same id for different work, which stops `bd sync`
+  until it is untangled by hand. The dependency gives a random id, and `bd children`, the
+  `bd list` tree and `bd epic status` show the child just the same.
 - **Knowledge attaches to beads that already exist.** Create a bead only for work (to do,
   deferred, or an open decision), never just to hold a fact.
 - **Memories are rare.** `bd prime` injects every memory into every session, so a memory is

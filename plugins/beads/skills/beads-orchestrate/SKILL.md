@@ -175,9 +175,10 @@ to the bead that unblocks them.
   bead 5, mid-edit, with 32 uncommitted files.)
 - **Size beads to fit the budget.** A bead spanning several subsystems or listing more than
   a handful of steps will not fit in one agent. Split it into child beads with dependencies
-  before launch (`bd create "..." --parent <epic> --deps blocked-by:<id>`, `bd dep add
+  before launch (`bd create "..." --deps parent-child:<epic>,blocked-by:<id>`, `bd dep add
   <later> <earlier>`), and put two or three beads in one agent only when each is small and
-  they share files.
+  they share files. Never `--parent`: its counter-numbered ids (`<epic>.4`) collide when
+  two machines each add a child, and `bd sync` stops until that is untangled by hand.
 - Give every shared, limited resource **one owner**: the lockfile, a budget of requests to
   someone else's live system, a rate-limited API, or a single test account.
 - **Split work that needs eyes from work that doesn't.** A worktree usually cannot use the
