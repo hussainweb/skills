@@ -7,22 +7,31 @@ import type {
   Register,
 } from 'claude-code'
 
-import type { BeadsState, CheckpointState } from './types'
+import type { BeadsState, CheckpointState, SyncState } from './types'
 import {
   type Bead,
   type Storage,
   CHECKPOINT_FLOOR_PERCENT,
   CHECKPOINT_PROMPT,
   IDLE_COMPACTION_MS,
+  SYNC_CHECK_MS,
+  SYNC_CHECK_OFFLINE_MS,
+  type SyncReport,
+  countBdChanges,
   countBdWrites,
   countMemories,
+  describeSync,
   describeWrites,
   estimateTokens,
   formatTokens,
   isNearAutoCompact,
   parseBeads,
   parseStorage,
+  parseSyncReport,
   summariseBeads,
+  syncLabel,
+  syncStateOf,
+  talksToRemote,
   withBeadInstructions,
 } from './beads'
 
@@ -32,6 +41,10 @@ const beads = atom({ plugin: 'beads', key: 'beads' } as const, null)
 const FRESH: CheckpointState = { phase: 'idle', isUpToDate: false, writes: 0, isPrimeDue: false }
 
 const checkpoint = atom({ plugin: 'beads', key: 'checkpoint' } as const, FRESH)
+
+// How this clone stands against its Dolt remote; null until a check has
+// answered, and where there is nothing to compare with.
+const sync = atom({ plugin: 'beads', key: 'sync' } as const, null)
 
 const TITLE_CHARS = 40
 
@@ -80,12 +93,79 @@ const storage = async ($: EngineInterface): Promise<Storage | undefined> => {
   return ran?.exitCode === 0 ? parseStorage(ran.stdout) : undefined
 }
 
-// Only an embedded database lags its remote. On a Dolt server every write is
-// already there, and a pull would run inside the server against its own remote.
-const pullBeads = async ($: EngineInterface): Promise<void> => {
-  if ((await storage($))?.mode !== 'embedded') return
+// bin/bd-sync-report does the syncing and the looking. It skips a workspace
+// with nothing to sync (no beads, a Dolt server, no remote yet) by itself.
+const syncReport = async (
+  $: EngineInterface,
+  args: string[],
+  timeoutMs: number,
+): Promise<SyncReport | undefined> => {
+  const ran = await run($, [`${$.plugin.root}/bin/bd-sync-report`, ...args], { timeoutMs })
 
-  await run($, ['bd', 'dolt', 'pull', '--quiet'], { timeoutMs: 10_000 })
+  return ran === null ? undefined : parseSyncReport(ran.stdout)
+}
+
+// One run against the remote at a time, and when the last one started. A sync
+// holds the database for as long as the network takes, and a bd command the
+// session runs meanwhile waits for it, so nothing here starts during a turn.
+type Remote = { isBusy: boolean; checkedAt: number; isStale: boolean }
+
+const withRemote = async (
+  $: EngineInterface,
+  remote: Remote,
+  work: () => Promise<SyncReport | undefined>,
+) => {
+  if (remote.isBusy) return undefined
+
+  remote.isBusy = true
+  remote.checkedAt = await $.clock.now()
+  remote.isStale = false
+
+  try {
+    const report = await work()
+
+    if (report !== undefined) await update($, sync, prev => syncStateOf(report, prev ?? null))
+
+    return report
+  } finally {
+    remote.isBusy = false
+  }
+}
+
+// Pulls and pushes, then says what moved: a toast for the total, and a line
+// in the transcript for each bead.
+const syncBeads = async ($: EngineInterface, remote: Remote): Promise<void> => {
+  const report = await withRemote($, remote, () => syncReport($, ['sync'], 120_000))
+  const summary = report === undefined ? undefined : describeSync(report)
+
+  if (report === undefined || summary === undefined) return
+
+  $.ui.toast(summary)
+  $.ui.log(
+    [
+      summary,
+      ...report.incoming.map(line => `  in   ${line}`),
+      ...report.outgoing.map(line => `  out  ${line}`),
+      ...report.notes.map(line => `  ${line}`),
+    ].join('\n'),
+  )
+}
+
+// Asks the remote how far apart the two are, merging and pushing nothing.
+const checkRemote = async ($: EngineInterface, remote: Remote): Promise<void> => {
+  await withRemote($, remote, () => syncReport($, ['status'], 45_000))
+}
+
+// Whether the row's reading of the remote is due another look.
+const isCheckDue = async ($: EngineInterface, remote: Remote): Promise<boolean> => {
+  const b = await read($, beads)
+
+  if (remote.isBusy || b === null || b.server !== undefined) return false
+  if (remote.isStale) return true
+
+  const every = (await read($, sync))?.state === 'offline' ? SYNC_CHECK_OFFLINE_MS : SYNC_CHECK_MS
+
+  return (await $.clock.now()) - remote.checkedAt >= every
 }
 
 // bd takes a few tenths of a second per call, so this is never waited on.
@@ -202,10 +282,15 @@ const orderBandRows = (rows: readonly AbovePromptRow[]): AbovePromptRow[] => [
 export const register: Register = (on, options) => {
   const isCheckpointOn = options.checkpoint !== false
   const checkpointAt = typeof options.checkpointAt === 'number' ? options.checkpointAt : 85
+  const remote: Remote = { isBusy: false, checkedAt: 0, isStale: false }
 
   on('session.start', async ($, e, next) => {
     const result = await next(e)
-    void pullBeads($).then(() => refreshBeads($))
+
+    // A plugin reload raises this again, perhaps in the middle of a turn,
+    // where a sync would make the turn's own bd commands wait.
+    if ((await $.session.info()).state?.status === 'busy') void refreshBeads($)
+    else void syncBeads($, remote).then(() => refreshBeads($))
 
     return result
   })
@@ -215,6 +300,17 @@ export const register: Register = (on, options) => {
 
     if (RUNS_BD.test(e.command)) {
       void refreshBeads($)
+
+      const changes = countBdChanges(e.command)
+
+      // Each write is a commit the remote lacks, counted here so the row
+      // moves without asking the network.
+      if (changes > 0) {
+        await update($, sync, prev =>
+          prev === null || prev === undefined ? null : { ...prev, ahead: prev.ahead + changes },
+        )
+      }
+      if (talksToRemote(e.command)) remote.isStale = true
 
       const writes = countBdWrites(e.command)
 
@@ -234,6 +330,8 @@ export const register: Register = (on, options) => {
     if (e.agentId !== undefined) return result
 
     void refreshBeads($)
+    // The turn is over, so a look at the remote delays nobody.
+    if (await isCheckDue($, remote)) void checkRemote($, remote)
 
     const c = await read($, checkpoint)
     const now = await $.clock.now()
@@ -356,11 +454,23 @@ export const register: Register = (on, options) => {
   on('session.end', async ($, e, next) => {
     if (e.reason === 'clear') await update($, checkpoint, (): CheckpointState => FRESH)
 
+    // Send what this session wrote, so it does not stay on this machine. The
+    // script returns at once and syncs on its own; an exit is never held for
+    // it. After /clear or a resume the process goes on and may run bd again,
+    // and a plugin being turned off is not a session ending.
+    const isLeaving = e.reason !== 'clear' && e.reason !== 'resume' && e.reason !== 'unload'
+
+    if (isLeaving && ((await read($, sync))?.ahead ?? 0) > 0) {
+      await syncReport($, ['sync', '--detach'], 3_000)
+    }
+
     return next(e)
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const b = await read($, beads)
+    const s = await read($, sync)
+    const remoteLabel = s === null || s === undefined ? undefined : syncLabel(s)
 
     if (e.props.hasSurvey || b === null) {
       return next(e)
@@ -397,6 +507,11 @@ export const register: Register = (on, options) => {
             <Text dimColor> · prime ~{formatTokens(b.primeTokens)} tokens</Text>
           )}
           {b.server === undefined ? null : <Text dimColor> · server</Text>}
+          {b.server !== undefined || remoteLabel === undefined ? null : remoteLabel.isWarning ? (
+            <Text color="yellow"> · {remoteLabel.text}</Text>
+          ) : (
+            <Text dimColor> · {remoteLabel.text}</Text>
+          )}
         </Text>
       </Box>
     )

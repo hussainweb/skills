@@ -12,6 +12,17 @@ export type BeadsState = {
   server?: { address: string; isReachable: boolean }
 }
 
+// How an embedded database stands against its Dolt remote, as the last run
+// of bin/bd-sync-report found it: `ok` (the remote answered), `offline`,
+// `conflict` (a sync halted on a merge conflict) or `error`. `ahead` and
+// `behind` are Dolt commits, and `ahead` also counts the bd writes the
+// session has made since. Null where there is no remote to compare with.
+export type SyncState = {
+  state: 'ok' | 'offline' | 'conflict' | 'error'
+  ahead: number
+  behind: number
+}
+
 // Where the pre-compaction checkpoint stands.
 // `phase` runs once per compaction cycle, for the checkpoint near the
 // auto-compact point: `idle`, none yet; `queued`, its prompt waits for the
@@ -34,6 +45,6 @@ export type CheckpointState = {
 
 declare module 'claude-code' {
   interface PluginState {
-    beads: { beads: BeadsState | null; checkpoint: CheckpointState }
+    beads: { beads: BeadsState | null; checkpoint: CheckpointState; sync: SyncState | null }
   }
 }

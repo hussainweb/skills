@@ -1,4 +1,4 @@
-import type { BeadsState } from './types'
+import type { BeadsState, SyncState } from './types'
 
 export type Bead = { id: string; title: string; updated_at?: string; defer_until?: string }
 
@@ -90,6 +90,102 @@ export const summariseBeads = (
     memories,
     primeTokens,
   }
+}
+
+// What bin/bd-sync-report printed: one "key: value" line per fact.
+export type SyncReport = {
+  state: string
+  ahead?: number
+  behind?: number
+  incoming: string[]
+  outgoing: string[]
+  notes: string[]
+}
+
+const count = (value: string): number | undefined => (/^\d+$/.test(value) ? Number(value) : undefined)
+
+// The report, or undefined when the output has no state line: the script did
+// not run, or something else answered in its place.
+export const parseSyncReport = (stdout: string): SyncReport | undefined => {
+  const report: SyncReport = { state: '', incoming: [], outgoing: [], notes: [] }
+
+  for (const line of stdout.split('\n')) {
+    const at = line.indexOf(': ')
+
+    if (at === -1) continue
+
+    const key = line.slice(0, at)
+    const value = line.slice(at + 2).trim()
+
+    if (key === 'state') report.state = value
+    else if (key === 'ahead') report.ahead = count(value)
+    else if (key === 'behind') report.behind = count(value)
+    else if (key === 'in') report.incoming.push(value)
+    else if (key === 'out') report.outgoing.push(value)
+    else if (key === 'note') report.notes.push(value)
+  }
+
+  return report.state === '' ? undefined : report
+}
+
+const SYNC_STATES = ['ok', 'offline', 'conflict', 'error'] as const
+
+// Where a report leaves the row. A report that says nothing about the remote
+// (no beads here, a Dolt server, no remote yet) clears it; one from a run
+// that did not get to look (another sync held the database) keeps what the
+// row had.
+export const syncStateOf = (report: SyncReport, prev: SyncState | null): SyncState | null => {
+  if (report.state === 'busy' || report.state === 'started') return prev
+
+  const state = SYNC_STATES.find(s => s === report.state)
+
+  return state === undefined ? null : { state, ahead: report.ahead ?? 0, behind: report.behind ?? 0 }
+}
+
+// How long a reading of the remote stands before the row asks again. Asking
+// costs a network round trip of a second or two, so it is rationed, and
+// rationed harder while the remote does not answer.
+export const SYNC_CHECK_MS = 5 * 60_000
+export const SYNC_CHECK_OFFLINE_MS = 15 * 60_000
+
+// The bd subcommands that change the database, each a commit the remote does
+// not have yet.
+const BD_CHANGE =
+  /(?:^|[\s;&|(])bd\s+(?:note|comment|create|q|update|close|reopen|defer|undefer|dep|link|label|tag|assign|priority|delete|remember|forget)\b/g
+
+export const countBdChanges = (command: string): number => command.match(BD_CHANGE)?.length ?? 0
+
+// A bd command that talks to the remote itself, after which the row's reading
+// is out of date whatever its age.
+const BD_REMOTE = /(?:^|[\s;&|(])bd\s+(?:sync|dolt\s+(?:push|pull))\b/
+
+export const talksToRemote = (command: string): boolean => BD_REMOTE.test(command)
+
+// What the row says about the remote, and whether it wants attention.
+export const syncLabel = (sync: SyncState): { text: string; isWarning: boolean } => {
+  const arrows = [sync.ahead > 0 ? `↑${sync.ahead}` : '', sync.behind > 0 ? `↓${sync.behind}` : '']
+    .filter(a => a !== '')
+    .join(' ')
+
+  if (sync.state === 'conflict') return { text: 'sync conflict', isWarning: true }
+  if (sync.state === 'error') return { text: 'sync failed', isWarning: true }
+  if (sync.state === 'offline') return { text: arrows === '' ? 'offline' : `offline ${arrows}`, isWarning: false }
+
+  return arrows === '' ? { text: '✓ synced', isWarning: false } : { text: arrows, isWarning: sync.behind > 0 }
+}
+
+// What a sync is worth saying aloud, or undefined when nothing moved and
+// nothing went wrong: the row already shows that.
+export const describeSync = (report: SyncReport): string | undefined => {
+  if (report.state === 'conflict') return 'Beads sync halted on a merge conflict; nothing was pushed'
+  if (report.state === 'error') return 'Beads sync failed; run bd sync to see why'
+
+  const moved = [
+    report.incoming.length > 0 ? `${report.incoming.length} in` : '',
+    report.outgoing.length > 0 ? `${report.outgoing.length} out` : '',
+  ].filter(m => m !== '')
+
+  return report.state === 'ok' && moved.length > 0 ? `Beads sync: ${moved.join(', ')}` : undefined
 }
 
 // The pre-compaction checkpoint. Before a compaction drops what only the
