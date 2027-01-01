@@ -1,11 +1,12 @@
 #!/usr/bin/env sh
 # Sync an embedded beads database with its Dolt remote and say what moved.
 #
-#   bd-sync-report [sync|status] [--detach] [dir]
+#   bd-sync-report [sync|status|diff] [--detach] [dir]
 #
 #   sync      (default) run `bd sync`, then report the beads that came in, the
 #             beads that went out, and how far this clone is from the remote
 #   status    report ahead/behind only; nothing is merged or pushed
+#   diff      list the beads that differ, by side; nothing is merged or pushed
 #   --detach  start in the background and return at once, for a session's end
 #   dir       a directory inside the repository (default: the current one)
 #
@@ -17,6 +18,7 @@
 #   ahead: <commits only here>      behind: <commits only on the remote>
 #   in:  + <id>: <title>            a bead that arrived (+ new, ~ changed, - gone)
 #   out: ~ <id> (<field>: a -> b)   a bead that was sent
+#   here: / there:                  (diff) a bead changed only here, only there
 #   note: <anything else worth knowing>
 #
 # The counts are Dolt commits, not beads, and they compare this clone with the
@@ -36,10 +38,10 @@ dir=.
 
 while [ $# -gt 0 ]; do
   case $1 in
-    sync | status) mode=$1 ;;
+    sync | status | diff) mode=$1 ;;
     --detach) detach=1 ;;
     -h | --help)
-      sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     -*)
@@ -151,6 +153,55 @@ if [ "$mode" = status ]; then
     printf 'state: offline\n'
   fi
   print_counts
+  exit 0
+fi
+
+if [ "$mode" = diff ]; then
+  # The status check fetches, so origin/main is the remote as it stands now.
+  if ! counts; then
+    finish skipped "no Dolt remote to compare with"
+  fi
+  if [ "$reachable" = true ]; then
+    printf 'state: ok\n'
+  else
+    printf 'state: offline\n'
+    printf 'note: the remote did not answer; this compares with what it had when it last did\n'
+  fi
+  print_counts
+
+  [ "${ahead:-0}" != 0 ] || [ "${behind:-0}" != 0 ] || exit 0
+
+  # Where the two histories parted. bd has no command for it, so it takes the
+  # dolt client, reading the database beside bd.
+  database=$(bd context --json 2>/dev/null | field database '"[^"]*"')
+  base=
+  if command -v dolt >/dev/null 2>&1 && [ -d ".beads/embeddeddolt/$database" ]; then
+    base=$(cd ".beads/embeddeddolt/$database" && dolt merge-base HEAD origin/main 2>/dev/null)
+  fi
+
+  here=
+  there=
+  if [ -n "$base" ]; then
+    here=$(changes "$base" HEAD)
+    there=$(changes "$base" origin/main)
+  elif [ "${behind:-0}" = 0 ]; then
+    here=$(changes origin/main HEAD)
+  elif [ "${ahead:-0}" = 0 ]; then
+    there=$(changes HEAD origin/main)
+  else
+    printf 'note: both sides have changes, and telling them apart takes the dolt client, which is not installed; bd diff HEAD origin/main shows them mixed\n'
+  fi
+  print_list here "$here"
+  print_list there "$there"
+
+  # A child made with --parent takes its number from a counter on the parent,
+  # so the same id on both sides is two different beads, and a sync will halt.
+  if [ -n "$here" ] && [ -n "$there" ]; then
+    clash=$(printf '%s\n' "$there" | awk '$1 == "+" { sub(/:$/, "", $2); print $2 }' | while read -r id; do
+      printf '%s\n' "$here" | awk -v id="$id" '$1 == "+" { sub(/:$/, "", $2); if ($2 == id) print id }'
+    done | tr '\n' ' ' | sed 's/ $//')
+    [ -z "$clash" ] || printf 'note: %s exist on both sides as different beads (children numbered under the same parent); a sync will halt on them\n' "$clash"
+  fi
   exit 0
 fi
 

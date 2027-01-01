@@ -18,7 +18,7 @@ git -C "$work/repo" init -q
 cat > "$work/bin/bd" <<'BD'
 #!/usr/bin/env sh
 case "$1 ${2-}" in
-  "context --json") printf '{"dolt_mode": "%s"}\n' "${FAKE_MODE:-embedded}" ;;
+  "context --json") printf '{"dolt_mode": "%s", "database": "t"}\n' "${FAKE_MODE:-embedded}" ;;
   "vc status")
     if [ -f "$FAKE_STATE/synced" ]; then printf '{"commit": "after000"}\n'; else printf '{"commit": "before00"}\n'; fi
     ;;
@@ -26,6 +26,10 @@ case "$1 ${2-}" in
     [ "${FAKE_PEERS-1}" = 0 ] && { printf '{"peers": []}\n'; exit 0; }
     if [ -f "$FAKE_STATE/synced" ] && [ "${FAKE_SYNC_EXIT:-0}" = 0 ]; then a=0; b=0; else a=${FAKE_AHEAD:-0}; b=${FAKE_BEHIND:-0}; fi
     printf '{"peers": [{"Reachable": %s, "Status": {"LocalAhead": %s, "LocalBehind": %s}}]}\n' "${FAKE_REACHABLE:-true}" "$a" "$b"
+    ;;
+  "diff base0000")
+    if [ "$3" = HEAD ]; then printf '\n+ Added (2):\n  + t-ep.1: Child made here\n  + t-here: Only here\n'
+    else printf '\n+ Added (1):\n  + t-ep.1: Child made elsewhere\n\n~ Modified (1):\n  ~ t-old (status: open -> closed)\n'; fi
     ;;
   "diff origin/main") printf '\n+ Added (2):\n  + t-out: Made here\n  + t-in: Came from elsewhere\n' ;;
   "diff before00") printf '\n+ Added (1):\n  + t-in: Came from elsewhere\n\n~ Modified (1):\n  ~ t-old (status: open -> closed)\n' ;;
@@ -38,6 +42,11 @@ case "$1 ${2-}" in
 esac
 BD
 chmod +x "$work/bin/bd"
+
+# The dolt client, asked only where two histories parted.
+mkdir -p "$work/repo/.beads/embeddeddolt/t"
+printf '#!/usr/bin/env sh\n[ "$1" = merge-base ] && echo base0000\n' > "$work/bin/dolt"
+chmod +x "$work/bin/dolt"
 
 failures=0
 
@@ -123,6 +132,22 @@ note: beads are on a Dolt server; there is nothing to sync" 0 FAKE_MODE=server -
 check "outside a beads workspace there is nothing to sync" \
 "state: skipped
 note: not a beads workspace" 0 -- "$work/plain"
+
+check "diff lists what changed on each side, and warns of a child id made on both" \
+"state: ok
+ahead: 2
+behind: 2
+here: + t-ep.1: Child made here
+here: + t-here: Only here
+there: + t-ep.1: Child made elsewhere
+there: ~ t-old (status: open -> closed)
+note: t-ep.1 exist on both sides as different beads (children numbered under the same parent); a sync will halt on them" 0 \
+  FAKE_AHEAD=2 FAKE_BEHIND=2 -- diff
+
+check "diff on a level clone lists nothing" \
+"state: ok
+ahead: 0
+behind: 0" 0 -- diff
 
 mkdir "$work/repo/.git/beads-sync.lock"
 check "a second run beside a running one stands down" \
