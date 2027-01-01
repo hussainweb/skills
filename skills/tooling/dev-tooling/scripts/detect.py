@@ -16,8 +16,13 @@ import subprocess
 import sys
 from pathlib import Path
 
+try:
+    import tomllib
+except ImportError:  # Python < 3.11
+    tomllib = None
+
 ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
-PRUNE = {"node_modules", "vendor", ".git", "dist", "build", ".ddev", ".serena", ".dart_tool", ".fvm"}
+PRUNE = {"node_modules", "vendor", ".git", "dist", "build", ".ddev", ".serena", ".dart_tool", ".fvm", "target"}
 
 # Catalog packages whose presence and version matter.
 JS_TOOLS = ["typescript", "@typescript/native-preview", "oxlint", "oxlint-tsgolint", "oxfmt",
@@ -35,6 +40,10 @@ PHP_TOOLS = ["drupal/core", "drupal/core-recommended", "drupal/core-dev", "drupa
 DART_TOOLS = ["very_good_analysis", "flutter_lints", "lints", "build_runner", "riverpod_lint",
               "custom_lint", "flutter_riverpod", "riverpod", "hooks_riverpod", "go_router",
               "mocktail", "mockito", "freezed", "json_serializable", "import_rules", "dcm"]
+# Rust crates worth naming: web frameworks and the data layer, for the documentation index.
+RUST_FRAMEWORKS = ["laravel-rust", "loco-rs", "axum", "actix-web", "rocket", "leptos", "tauri",
+                   "tonic", "tokio", "sqlx", "diesel", "sea-orm"]
+CARGO_SUBCOMMANDS = r"fmt|clippy|check|build|test|nextest|deny|audit|shear|machete|udeps|doc|llvm-cov|semver-checks|miri|vet"
 
 
 def out(key, value):
@@ -76,6 +85,15 @@ def load_json(path):
 
 FILES = file_list()
 IN_GIT = run("git", "rev-parse", "--is-inside-work-tree")[0] == 0
+
+
+def load_toml(path):
+    if tomllib is None:
+        return {}
+    try:
+        return tomllib.loads(Path(path).read_text(errors="replace"))
+    except (OSError, ValueError):
+        return {}
 
 
 def matching(pattern, limit=None):
@@ -283,6 +301,182 @@ if pubspecs:
                 rows.append(f"{t} [{where}" + (f" {locked[t]}" if t in locked else "") + "]")
         out(f"dart[{d}].tools", ", ".join(rows))
 
+# --- Rust, per Cargo.toml ----------------------------------------------------------------
+# Read from the manifests with tomllib. Never `cargo metadata`: it needs the toolchain and
+# the network, and the toolchain may live only in a container.
+cargo_manifests = sorted((m for m in matching(r"(^|/)Cargo\.toml$") if not re.search(r"(^|/)target/", m)),
+                         key=lambda m: (m != "Cargo.toml", m))[:40]
+if cargo_manifests:
+    layers.append("rust")
+    if tomllib is None:
+        out("rust.note", "python older than 3.11 has no tomllib; Cargo.toml files were found but not parsed")
+    crates = {str(Path(m).parent): load_toml(ROOT / m) for m in cargo_manifests}
+    # An empty `[workspace]` table only detaches a package from a workspace above it.
+    ws_roots = {d: c["workspace"] for d, c in crates.items() if isinstance(c.get("workspace"), dict) and c["workspace"]}
+
+    def ws_members(d):
+        base = ROOT / d
+        found = set()
+        for pattern in ws_roots[d].get("members", []):
+            found |= {str(x.relative_to(ROOT)) for x in base.glob(pattern) if (x / "Cargo.toml").exists()}
+        for pattern in ws_roots[d].get("exclude", []):
+            found -= {str(x.relative_to(ROOT)) for x in base.glob(pattern)}
+        return sorted(found)
+
+    member_of = {}
+    for root_dir in ws_roots:
+        for member in ws_members(root_dir):
+            if member != root_dir:
+                member_of[member] = root_dir
+
+    def inherited(pkg, key, root_dir):
+        v = pkg.get(key)
+        if isinstance(v, dict) and v.get("workspace"):
+            v = ws_roots.get(root_dir, {}).get("package", {}).get(key) if root_dir is not None else None
+        return v
+
+    def dep_tables(c):
+        tables = [c.get(k, {}) for k in ("dependencies", "dev-dependencies", "build-dependencies")]
+        tables += [t.get("dependencies", {}) for t in c.get("target", {}).values() if isinstance(t, dict)]
+        return [t for t in tables if isinstance(t, dict)]
+
+    def dep_names(c):
+        # A dependency can be renamed: `laravel = { package = "laravel-rust" }`.
+        names = set()
+        for table in dep_tables(c):
+            for key, spec in table.items():
+                names.add(spec.get("package", key) if isinstance(spec, dict) else key)
+        return names
+
+    for d, c in crates.items():
+        p = ROOT / d
+        pkg = c.get("package") if isinstance(c.get("package"), dict) else None
+        root_dir = d if d in ws_roots else member_of.get(d)
+        if d in ws_roots:
+            kind = "workspace-root" if pkg else "workspace-root (virtual)"
+        elif d in member_of:
+            kind = f"member of {member_of[d]}"
+        else:
+            kind = "package"
+            outer = [r for r in ws_roots if r == "." or d.startswith(r + "/")]
+            if outer:
+                kind += f" (under workspace {outer[0]} but not in its members)"
+        parts = [f"kind={kind}"]
+        if pkg:
+            has_bin = bool(c.get("bin")) or (p / "src/main.rs").exists() or (p / "src/bin").is_dir()
+            has_lib = "lib" in c or (p / "src/lib.rs").exists()
+            targets = "+".join(t for t, on in (("bin", has_bin), ("lib", has_lib)) if on) or "none-found"
+            if isinstance(c.get("lib"), dict) and c["lib"].get("proc-macro"):
+                targets += " (proc-macro)"
+            lints = c.get("lints")
+            lint_state = ("none" if lints is None else "workspace" if isinstance(lints, dict) and lints.get("workspace")
+                          else "own" if lints else "empty (opted out)")
+            parts += [f"name={pkg.get('name', '?')}",
+                      f"edition={inherited(pkg, 'edition', root_dir) or 'unset'}",
+                      f"rust-version={inherited(pkg, 'rust-version', root_dir) or 'unset'}",
+                      f"targets={targets}", f"lints={lint_state}",
+                      f"publish={'no' if inherited(pkg, 'publish', root_dir) is False else 'yes'}"]
+        out(f"rust[{d}]", " ".join(parts))
+        if d in ws_roots:
+            ws = ws_roots[d]
+            members = ws_members(d)
+            out(f"rust[{d}].members", ", ".join(members) or "none resolved")
+            wp = ws.get("package", {})
+            out(f"rust[{d}].workspace_package", " ".join(f"{k}={wp[k]}" for k in ("edition", "rust-version", "publish") if k in wp))
+            wl = ws.get("lints")
+            if isinstance(wl, dict) and wl:
+                out(f"rust[{d}].workspace_lints", " ".join(f"{tool}({len(rules)})" for tool, rules in wl.items() if isinstance(rules, dict)))
+                packages = [m for m in members if crates.get(m, {}).get("package")]
+                opted = [m for m in packages if isinstance(crates[m].get("lints"), dict) and crates[m]["lints"].get("workspace")]
+                out(f"rust[{d}].lints_inherited_by", f"{len(opted)} of {len(packages)} members")
+                out(f"rust[{d}].lints_not_inherited_by", ", ".join(m for m in packages if m not in opted))
+            else:
+                out(f"rust[{d}].workspace_lints", "none")
+        # Cargo.lock and rust-toolchain live at the workspace root or the standalone package.
+        if d in ws_roots or d not in member_of:
+            lock = p / "Cargo.lock"
+            tracked = "n/a"
+            if lock.exists() and IN_GIT:
+                tracked = "yes" if run("git", "ls-files", "--error-unmatch", str(lock.relative_to(ROOT)))[0] == 0 else "no"
+            out(f"rust[{d}].lock", f"Cargo.lock tracked={tracked}" if lock.exists() else "no Cargo.lock")
+            locked = {}
+            if lock.exists():
+                for entry in load_toml(lock).get("package", []):
+                    locked.setdefault(entry.get("name"), entry.get("version"))
+                out(f"rust[{d}].locked_crates", len(load_toml(lock).get("package", [])))
+            used = set()
+            for member in [d] + (ws_members(d) if d in ws_roots else []):
+                used |= dep_names(crates.get(member, {}))
+            if d in ws_roots:
+                used |= dep_names({"dependencies": ws_roots[d].get("dependencies", {})})
+            out(f"rust[{d}].frameworks", ", ".join(f + (f"@{locked[f]}" if locked.get(f) else "") for f in RUST_FRAMEWORKS if f in used))
+            for name in ("rust-toolchain.toml", "rust-toolchain"):
+                tf = p / name
+                if not tf.exists():
+                    continue
+                tc = load_toml(tf).get("toolchain", {})
+                if tc:
+                    detail = f"channel={tc.get('channel', 'unset')} components={','.join(tc.get('components', [])) or 'none'}"
+                else:  # the legacy file is a bare channel name
+                    detail = f"channel={tf.read_text(errors='replace').strip()[:40]} components=none (legacy format)"
+                out(f"rust[{d}].toolchain_file", f"{name} {detail}")
+                break
+            else:
+                out(f"rust[{d}].toolchain_file", "none")
+    rs = [f for f in FILES if f.endswith(".rs") and not re.search(r"(^|/)(target|vendor)/", f)][:4000]
+    unsafe_files, deny_warnings, forbid_unsafe = [], [], 0
+    for f in rs:
+        try:
+            text = (ROOT / f).read_text(errors="replace")
+        except OSError:
+            continue
+        code = re.sub(r"(?m)//.*$", "", text)
+        if re.search(r"\bunsafe\s*(\{|fn\b|impl\b|trait\b|extern\b)", code):
+            unsafe_files.append(f)
+        if re.search(r"#!\[\s*deny\s*\(\s*warnings\s*\)", code):
+            deny_warnings.append(f)
+        if re.search(r"#!\[\s*forbid\s*\(\s*unsafe_code\s*\)", code):
+            forbid_unsafe += 1
+    out("rust.source_files", len(rs))
+    out("rust.unsafe", f"{len(unsafe_files)} files" + (": " + ", ".join(unsafe_files[:5]) if unsafe_files else ""))
+    out("rust.source_deny_warnings", ", ".join(deny_warnings[:5]))
+    out("rust.source_forbid_unsafe", forbid_unsafe or None)
+    out("rust.doctests", "yes" if any(re.search(r"(?m)^\s*//[/!]\s*```", (ROOT / f).read_text(errors="replace")) for f in rs[:1500]) else "no")
+    for f in matching(r"(^|/)\.cargo/config(\.toml)?$", 4):
+        cfg = load_toml(ROOT / f)
+        alias = cfg.get("alias", {})
+        out(f"config.cargo.aliases[{f}]", ", ".join(f'{k}="{v if isinstance(v, str) else " ".join(v)}"' for k, v in alias.items())[:500])
+        build = cfg.get("build", {})
+        out(f"config.cargo.build_warnings[{f}]", build.get("warnings"))
+        flags = [build.get("rustflags")] + [t.get("rustflags") for t in cfg.get("target", {}).values() if isinstance(t, dict)]
+        out(f"config.cargo.rustflags[{f}]", "; ".join(x if isinstance(x, str) else " ".join(x) for x in flags if x)[:300])
+    # Where the toolchain runs. A project may keep cargo in a container and nowhere else.
+    containers = []
+    for f in matching(r"(^|/)(Dockerfile|Containerfile)(\.[\w.-]+)?$|\.dockerfile$", 12):
+        text = (ROOT / f).read_text(errors="replace")
+        images = re.findall(r"(?mi)^FROM\s+(?:--platform=\S+\s+)?(\S*(?:rust|cargo-chef)\S*)", text)
+        if images or re.search(r"rustup(-init)?\b|sh\.rustup\.rs", text):
+            containers.append(f)
+            out(f"rust.container[{f}]", "FROM " + ", ".join(dict.fromkeys(images)) if images else "installs rustup")
+    for f in matching(r"^(docker-)?compose(\.[\w-]+)?\.ya?ml$", 6):
+        text = (ROOT / f).read_text(errors="replace")
+        block = re.search(r"(?ms)^services:\s*$(.*?)(?=^\S|\Z)", text)
+        for svc in re.finditer(r"(?ms)^  ([\w.-]+):\s*$(.*?)(?=^  [\w.-]+:\s*$|\Z)", block.group(1) if block else ""):
+            body = svc.group(2)
+            image = re.search(r"(?m)^\s+image:\s*[\"']?(\S+?)[\"']?\s*$", body)
+            dockerfile = re.search(r"(?m)^\s+dockerfile:\s*[\"']?(\S+?)[\"']?\s*$", body)
+            context = re.search(r"(?m)^\s+(?:build|context):\s*[\"']?([^\s\"'{]+)[\"']?\s*$", body)
+            built_from = None
+            if context or dockerfile:
+                built_from = os.path.normpath(os.path.join(context.group(1) if context else ".", dockerfile.group(1) if dockerfile else "Dockerfile"))
+            if (image and re.search(r"rust|cargo", image.group(1))) or built_from in containers:
+                containers.append(f)
+                out(f"rust.container[{f}]", f"service={svc.group(1)} " + (f"image={image.group(1)}" if image and not built_from else f"build={built_from}"))
+    on_host = bool(shutil.which("cargo"))
+    out("rust.toolchain", "host" + (" and container" if containers else "") if on_host
+        else "container only (no cargo on PATH): run cargo through the container" if containers
+        else "none found (no cargo on PATH, no Rust container): statuses rest on manifests")
+
 out("layers", " ".join(layers))
 
 # --- Environment ------------------------------------------------------------------------
@@ -295,7 +489,7 @@ if ddev_cfg.exists():
         s = re.search(r'"status"\s*:\s*"([^"]+)"', text)
         state = s.group(1) if s else ("stopped" if code else "unknown")
     out("environment.ddev", f"type={m.group(1) if m else '?'} status={state}")
-if (ROOT / "docker-compose.yml").exists() or (ROOT / "compose.yaml").exists():
+if any((ROOT / f).exists() for f in ("docker-compose.yml", "docker-compose.yaml", "compose.yaml", "compose.yml")):
     out("environment.compose", "yes")
 for f in (".tool-versions", "mise.toml", ".mise.toml", ".nvmrc", ".node-version", ".fvmrc"):
     if (ROOT / f).exists():
@@ -323,6 +517,11 @@ CONFIGS = {
     "ty": r"(^|/)ty\.toml$",
     "golangci": r"(^|/)\.golangci\.(ya?ml|toml|json)$",
     "analysis_options": r"(^|/)analysis_options\.yaml$",
+    "rustfmt": r"(^|/)\.?rustfmt\.toml$",
+    "clippy": r"(^|/)\.?clippy\.toml$",
+    "cargo-deny": r"(^|/)(\.cargo/)?deny\.toml$",
+    "nextest": r"(^|/)\.config/nextest\.toml$",
+    "cargo": r"(^|/)\.cargo/config(\.toml)?$",
     "serena": r"(^|/)\.serena/project\.yml$",
     "mcp": r"(^|/)(\.mcp\.json|\.agents/mcp_config\.json|opencode\.jsonc?|\.codex/config\.toml)$",
 }
@@ -394,6 +593,7 @@ ORCH = {
     "gulp": r"(^|/)gulpfile\.[cm]?[jt]s$",
     "githooks-dir": r"^\.githooks/",
     "makefile": r"^(GNU)?[Mm]akefile$",
+    "justfile": r"^\.?[Jj]ustfile$",
     "melos": r"^melos\.ya?ml$",
     "github-actions": r"^\.github/workflows/",
     "gitlab-ci": r"^\.gitlab-ci\.yml$",
@@ -414,6 +614,17 @@ for f in ("mise.toml", ".mise.toml"):
         out(f"environment.mise-tools[{f}]", ", ".join(re.findall(r"""^\s*["']?([^"'=\s#]+)["']?\s*=""", tools.group(1), re.M))[:400])
 if IN_GIT:
     out("orchestrator.git-hooks-path", run("git", "config", "core.hooksPath")[1])
+if "rust" in layers:
+    # Which cargo commands something already runs, and the Rust actions CI uses.
+    runners = matching(r"^\.github/workflows/|^\.gitlab-ci\.yml$|^bitbucket-pipelines\.yml$|^(GNU)?[Mm]akefile$|^\.?[Jj]ustfile$"
+                       r"|^\.?mise\.toml$|^lefthook\.ya?ml$|^\.pre-commit-config\.yaml$|^\.githooks/|^\.husky/[^_/]+$|^package\.json$", 30)
+    for f in runners:
+        text = (ROOT / f).read_text(errors="replace")
+        cmds = list(dict.fromkeys(re.findall(rf"\bcargo\s+(?:\+\S+\s+)?((?:{CARGO_SUBCOMMANDS})\b)", text)))
+        actions = list(dict.fromkeys(re.findall(r"uses:\s*((?:dtolnay/rust-toolchain|actions-rust-lang/[\w-]+|Swatinem/rust-cache|taiki-e/install-action|EmbarkStudios/cargo-deny-action|rustsec/audit-check)@\S+)", text)))
+        locked = " locked=yes" if re.search(r"--(locked|frozen)\b", text) else ""
+        if cmds or actions:
+            out(f"orchestrator.cargo[{f}]", ("cargo " + " ".join(cmds) if cmds else "") + locked + (" actions: " + " ".join(actions) if actions else ""))
 
 # --- Gitignore rules that change where configs can live --------------------------------
 if IN_GIT:
@@ -423,6 +634,8 @@ if IN_GIT:
         candidates += [f"{webroot}/core/x", f"{webroot}/modules/contrib/x", f"{webroot}/sites/default/files/x"]
     if "dart" in layers:
         candidates += [".dart_tool/x"]
+    if "rust" in layers:
+        candidates += ["target/x", "Cargo.lock", "deny.toml"]
     ignored = [c.removesuffix("/x") for c in candidates
                if run("git", "check-ignore", "-q", "--no-index", c)[0] == 0]
     out("gitignore.ignores", ", ".join(ignored))
@@ -430,6 +643,8 @@ if IN_GIT:
 # --- Machine ----------------------------------------------------------------------------
 for b in ("node", "npm", "pnpm", "composer", "php", "uv", "serena", "claude", "go",
           "dart", "flutter", "fvm",
+          "cargo", "rustc", "rustup", "rust-analyzer", "cargo-deny", "cargo-nextest", "cargo-shear",
+          "cargo-machete", "cargo-binstall", "just", "docker",
           "laravel-lsp", "intelephense", "phpactor", "ddev", "semble", "gopls", "golangci-lint", "mise"):
     out(f"bin.{b}", "yes" if shutil.which(b) else "no")
 if shutil.which("serena"):
@@ -437,6 +652,9 @@ if shutil.which("serena"):
 if shutil.which("golangci-lint"):
     v = re.search(r"version\s+v?(\S+)", run("golangci-lint", "version")[1])
     out("bin.golangci-lint.version", v.group(1) if v else None)
+if shutil.which("rustc"):
+    v = re.search(r"rustc\s+(\S+)", run("rustc", "--version")[1])
+    out("bin.rustc.version", v.group(1) if v else None)
 if shutil.which("dart"):
     try:
         r = subprocess.run(["dart", "--version"], cwd=ROOT, capture_output=True, text=True, timeout=10)
