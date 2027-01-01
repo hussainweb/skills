@@ -4,7 +4,7 @@ description: Check or set up a project's development toolchain against this auth
 allowed-tools: Bash, Read, Write, Edit, Glob, Grep
 metadata:
   authors: "Hussain Abbas"
-  version: "0.2.0"
+  version: "0.3.0"
 ---
 
 # Dev tooling
