@@ -14,6 +14,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: python3 scripts/check_repo.py
+      - name: Test the beads sync report script
+        run: sh plugins/beads/bin/tests/bd-sync-report.test.sh
 
   claude-code:
     runs-on: ubuntu-latest

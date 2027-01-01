@@ -1,0 +1,225 @@
+#!/usr/bin/env sh
+# Sync an embedded beads database with its Dolt remote and say what moved.
+#
+#   bd-sync-report [sync|status] [--detach] [dir]
+#
+#   sync      (default) run `bd sync`, then report the beads that came in, the
+#             beads that went out, and how far this clone is from the remote
+#   status    report ahead/behind only; nothing is merged or pushed
+#   --detach  start in the background and return at once, for a session's end
+#   dir       a directory inside the repository (default: the current one)
+#
+# `bd dolt pull` and `bd sync` print the same line whether or not anything
+# moved. This prints one "key: value" line per fact instead, for a person and
+# for the plugin's row alike:
+#
+#   state: ok | offline | conflict | busy | skipped | started | error
+#   ahead: <commits only here>      behind: <commits only on the remote>
+#   in:  + <id>: <title>            a bead that arrived (+ new, ~ changed, - gone)
+#   out: ~ <id> (<field>: a -> b)   a bead that was sent
+#   note: <anything else worth knowing>
+#
+# The counts are Dolt commits, not beads, and they compare this clone with the
+# remote: work left unpushed on another machine is invisible from here.
+#
+# Exit status: 0, except 2 on a merge conflict, 1 on an error and 64 on a bad
+# argument. Offline is not an error: local writes stay local until the next run.
+
+set -u
+
+LIST_MAX=20
+
+self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
+mode=sync
+detach=0
+dir=.
+
+while [ $# -gt 0 ]; do
+  case $1 in
+    sync | status) mode=$1 ;;
+    --detach) detach=1 ;;
+    -h | --help)
+      sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
+      exit 0
+      ;;
+    -*)
+      printf 'bd-sync-report: unknown option %s\n' "$1" >&2
+      exit 64
+      ;;
+    *) dir=$1 ;;
+  esac
+  shift
+done
+
+finish() {
+  printf 'state: %s\n' "$1"
+  [ -z "${2-}" ] || printf 'note: %s\n' "$2"
+  exit "${3-0}"
+}
+
+cd "$dir" 2>/dev/null || finish skipped "no such directory: $dir"
+root=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+cd "$root" || finish skipped "cannot enter $root"
+
+[ -d .beads ] || finish skipped "not a beads workspace"
+command -v bd >/dev/null 2>&1 || finish skipped "bd is not installed"
+
+# Only an embedded database lags its remote. On a Dolt server every write is
+# already there, and a sync would run inside the server against its own remote.
+# bd context reads only the config files. A bd that predates dolt_mode prints
+# none, and was embedded.
+storage=$(bd context --json 2>/dev/null | grep -o '"dolt_mode": *"[a-z-]*"' | sed 's/.*"\([a-z-]*\)"$/\1/')
+[ "${storage:-embedded}" = embedded ] || finish skipped "beads are on a Dolt server; there is nothing to sync"
+
+if [ "$detach" = 1 ]; then
+  (nohup "$self" "$mode" "$root" >/dev/null 2>&1 &)
+  finish started
+fi
+
+# One run at a time: a sync holds the database, and a second one beside it only
+# makes the session's own bd commands wait longer. A lock older than five
+# minutes was left by a run that was killed.
+gitdir=$(git rev-parse --absolute-git-dir 2>/dev/null) || gitdir=$root/.beads
+lock=$gitdir/beads-sync.lock
+if ! mkdir "$lock" 2>/dev/null; then
+  if [ -n "$(find "$lock" -maxdepth 0 -mmin +5 2>/dev/null)" ]; then
+    rmdir "$lock" 2>/dev/null
+    mkdir "$lock" 2>/dev/null || finish busy "another sync is running"
+  else
+    finish busy "another sync is running"
+  fi
+fi
+trap 'rmdir "$lock" 2>/dev/null' EXIT
+trap 'exit 1' INT TERM HUP
+
+# Runs a command with a time limit where the system has one (macOS has no
+# `timeout`; bd bounds its own retries there).
+limited() {
+  seconds=$1
+  shift
+  if command -v timeout >/dev/null 2>&1; then
+    timeout "$seconds" "$@"
+  else
+    "$@"
+  fi
+}
+
+field() {
+  grep -o "\"$1\": *$2" | head -1 | sed 's/.*: *//; s/"//g'
+}
+
+# Sets reachable, ahead and behind from the first remote. Unreachable, the
+# counts are the ones from the last time the remote answered.
+counts() {
+  reachable=false
+  ahead=
+  behind=
+  status=$(limited 30 bd federation status --json 2>/dev/null) || return 1
+  reachable=$(printf '%s' "$status" | field Reachable '[a-z]*')
+  ahead=$(printf '%s' "$status" | field LocalAhead '[0-9]*')
+  behind=$(printf '%s' "$status" | field LocalBehind '[0-9]*')
+  [ -n "$ahead" ]
+}
+
+print_counts() {
+  [ -z "$ahead" ] || printf 'ahead: %s\n' "$ahead"
+  [ -z "$behind" ] || printf 'behind: %s\n' "$behind"
+}
+
+# The beads that differ between two commits, one per line, as bd diff prints
+# them: "+ id: title", "~ id (field: old -> new)", "- id: title".
+changes() {
+  bd diff "$1" "$2" 2>/dev/null | grep -E '^[[:space:]]+[+~-] ' | sed 's/^[[:space:]]*//'
+}
+
+print_list() {
+  label=$1
+  lines=$2
+  [ -n "$lines" ] || return 0
+  total=$(printf '%s\n' "$lines" | wc -l | tr -d ' ')
+  printf '%s\n' "$lines" | head -n "$LIST_MAX" | sed "s/^/$label: /"
+  [ "$total" -le "$LIST_MAX" ] || printf 'note: %s more under "%s" not listed\n' "$((total - LIST_MAX))" "$label"
+}
+
+if [ "$mode" = status ]; then
+  if ! counts; then
+    finish skipped "no Dolt remote to compare with"
+  fi
+  if [ "$reachable" = true ]; then
+    printf 'state: ok\n'
+  else
+    printf 'state: offline\n'
+  fi
+  print_counts
+  exit 0
+fi
+
+head_commit() {
+  bd vc status --json 2>/dev/null | field commit '"[a-z0-9]*"'
+}
+
+before=$(head_commit)
+# What this clone has that the remote, as last seen, does not. Taken now,
+# because the sync moves origin/main.
+unsent=$(changes origin/main "${before:-HEAD}")
+
+result=$(limited 90 bd sync --no-adopt --json 2>/dev/null)
+code=$?
+outcome=$(printf '%s' "$result" | field status '"[a-z_-]*"')
+
+case "$code:$outcome" in
+  0:no-remote)
+    finish skipped "no Dolt remote yet; the first bd dolt push sets one up"
+    ;;
+  0:*)
+    after=$(head_commit)
+    arrived=
+    [ -z "$before" ] || [ "$before" = "$after" ] || arrived=$(changes "$before" "${after:-HEAD}")
+    # A bead the remote changed shows in both lists when the remote had been
+    # fetched but not merged; it arrived, it was not sent.
+    sent=$unsent
+    if [ -n "$arrived" ] && [ -n "$sent" ]; then
+      ids=$(printf '%s\n' "$arrived" | awk '{ sub(/:$/, "", $2); print $2 }')
+      sent=$(printf '%s\n' "$sent" | awk -v ids="$ids" '
+        BEGIN { n = split(ids, a, "\n"); for (i = 1; i <= n; i++) seen[a[i]] = 1 }
+        { id = $2; sub(/:$/, "", id); if (!(id in seen)) print }')
+    fi
+    printf 'state: ok\n'
+    if counts; then
+      print_counts
+      [ "$reachable" = true ] || printf 'note: synced, but the remote did not answer the check afterwards\n'
+    fi
+    print_list in "$arrived"
+    print_list out "$sent"
+    exit 0
+    ;;
+  2:*)
+    tables=$(printf '%s' "$result" | tr -d '\n' | grep -o '"conflicts": *\[[^]]*\]' | sed 's/.*\[//; s/\]//; s/[" ]//g')
+    printf 'state: conflict\n'
+    counts && print_counts
+    finish_note="bd sync halted on a merge conflict${tables:+ in $tables}; nothing was pushed and no local work was lost. It halts the same way until the two histories are reconciled by hand."
+    printf 'note: %s\n' "$finish_note"
+    exit 2
+    ;;
+  3:* | 124:*)
+    printf 'state: busy\n'
+    counts && print_counts
+    printf 'note: the sync did not finish in time (another writer, or a slow remote); nothing was pushed, and the next run tries again\n'
+    exit 0
+    ;;
+  *)
+    # bd sync reports transport, auth and storage failures alike. Whether the
+    # remote answers tells being offline from something that needs attention.
+    counts
+    if [ "$reachable" = true ]; then
+      printf 'state: error\n'
+      print_counts
+      printf 'note: bd sync failed (exit %s) although the remote answers; run bd sync to see why\n' "$code"
+      exit 1
+    fi
+    printf 'state: offline\n'
+    print_counts
+    printf 'note: the remote could not be reached; local writes stay here until the next sync\n'
+    exit 0
+    ;;
+esac
