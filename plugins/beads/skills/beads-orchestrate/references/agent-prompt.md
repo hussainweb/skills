@@ -27,13 +27,14 @@ makes. Give the agent the parts that apply instead: the cheat-sheet below, verba
 memories you selected (Phase 3).
 
 > 1. Read `AGENTS.md` (and any harness rules file present, such as `CLAUDE.md` or `GEMINI.md`) at the repo root and follow them.
-> 2. `bd show <id>` for each bead you own, and for the decision beads `<ids>`. Read the notes;
->    they hold decisions and hand-offs from earlier work.
+> 2. `bd show <id>` for each bead you own, and for the decision beads `<ids>`. Read the notes
+>    and the comments; they hold decisions and hand-offs from earlier work.
 > 3. `bd update <id> --claim` for each bead as you start it, not all at once.
 >
-> **bd, in brief.** `bd show <id>` reads a bead; `bd note <id> "<text>"` appends a note. Never
-> use `bd update --notes`: it replaces the whole notes field and destroys the hand-off history
-> on the bead. `bd close <id> --reason "<what shipped, commits>"` closes;
+> **bd, in brief.** `bd show <id>` reads a bead; `bd comment <id> "<text>"` adds a note to
+> it, as a comment. Never write to the notes field: `bd note` and `--append-notes` rewrite
+> it, which blocks syncing when another machine did the same, and `bd update --notes`
+> replaces it and destroys the hand-off history on the bead. `bd close <id> --reason "<what shipped, commits>"` closes;
 > `bd create "<title>" --deps discovered-from:<id>` files a follow-up; `bd remember` is only
 > for facts every future session needs. `bd memories <keyword>` searches the project's saved
 > memories, and returns only the matches.
@@ -171,7 +172,7 @@ State preconditions for risky pushes explicitly, with the fallback:
 
 > - Leave a hand-off note on the **next** bead(s) `<ids>` with what they need from you:
 >   exact function names, file paths, invariants, anything surprising.
->   Example: `bd note <next> "can(user, action) lives in packages/shared/src/roles/permissions.ts; it is pure and must stay free of DB imports so the client bundle can use it."`
+>   Example: `bd comment <next> "can(user, action) lives in packages/shared/src/roles/permissions.ts; it is pure and must stay free of DB imports so the client bundle can use it."`
 > - File anything out of scope as a new bead (`bd create ... --deps discovered-from:<id>`)
 >   rather than doing it.
 > - Use `bd remember` only for facts every future session needs (a convention, a trap), not

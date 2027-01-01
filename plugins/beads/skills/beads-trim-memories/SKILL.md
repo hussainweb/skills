@@ -120,7 +120,7 @@ Then classify each memory:
 | **Keep** | Every session needs it: norms and conventions, architectural direction and decisions, cross-cutting contracts, standing instructions, how the user wants sessions run | None |
 | **Replace with a check** | A gotcha or bug that could recur and that no tool catches yet | Propose the specific check (lint rule, test, CI step, type, script). Record it as work: a note on the bead for that area, or a new task bead if the user agrees (that is real work, not a memory parked in a bead). Then `bd forget <key>` |
 | **Rewrite** | Still needed, but stale wording, too long, or several memories that should be one | `bd remember --key <key> "<new text>"`, then `bd forget` the ones merged into it |
-| **Move to a bead** | Only relevant when working on a specific epic, area or bead, and a bead for it exists | `bd note <id> "<text>"`, then `bd forget <key>` |
+| **Move to a bead** | Only relevant when working on a specific epic, area or bead, and a bead for it exists | `bd comment <id> "<text>"`, then `bd forget <key>` |
 | **Move to the knowledge file** | Occasionally relevant, but no existing bead owns the topic | Append to `.beads/KNOWLEDGE.md`, then `bd forget <key>` |
 | **Drop** | About finished work, superseded, contradicted by the repo, already in the repo docs, a bug that is already enforced or can't recur, a correction to a skill's or tool's own docs (fix it at the source; offer to), or a narrative learning (it belongs in the user's learning notes) | `bd forget <key>` |
 | **Unsure** | You found no evidence either way | Ask; default to keep |
@@ -130,14 +130,16 @@ Then classify each memory:
 Prefer, in this order:
 
 1. **A note on an existing bead.** The epic or bead the memory is about, open or closed:
-   `bd search` includes closed beads by default and `bd show` prints notes, so a note on a
-   closed bead is still found by anyone searching the topic. For area knowledge, prefer the
+   `bd show` prints a bead's comments, so a note on a closed bead is still read by anyone
+   who opens it. Write it with `bd comment`, never into the notes field: that is a single
+   field, and two machines appending to it cannot sync until the conflict is resolved by
+   hand. For area knowledge, prefer the
    open epic or parent for that area, because that is what a planning session reads first.
    Write the note dated and with its origin, so a later reader knows where it came from and
    how much to trust it:
 
    ```bash
-   bd note site-12 "2026-09-29, moved from memory staging-vpn: the staging database is only reachable over the office VPN; ddev's db-import will hang without it."
+   bd comment site-12 "2026-09-29, moved from memory staging-vpn: the staging database is only reachable over the office VPN; ddev's db-import will hang without it."
    ```
 
 2. **The knowledge file**, `.beads/KNOWLEDGE.md`, committed to the repo, when no bead owns the

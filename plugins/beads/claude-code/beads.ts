@@ -218,20 +218,20 @@ export const isNearAutoCompact = (
   usage.totalTokens >= (usage.autoCompactThreshold * at) / 100
 
 // The bd subcommands that write, counted in the checkpoint's report.
-const BD_WRITE = /(?:^|[\s;&|(])bd\s+(?:note|create|q|update|defer|dep|remember)\b/g
+const BD_WRITE = /(?:^|[\s;&|(])bd\s+(?:note|comment|create|q|update|defer|dep|remember)\b/g
 
 export const countBdWrites = (command: string): number => command.match(BD_WRITE)?.length ?? 0
 
 export const CHECKPOINT_PROMPT = `Beads checkpoint: this conversation is about to be compacted, and the summary will drop detail. Record in beads, now, whatever this conversation knows that beads does not, so a fresh agent could continue from \`bd prime\` and \`bd show <id>\` alone:
 
-- For each bead with work left (claimed, in progress or touched here), append a dated resume note with \`bd note <id> "..."\`: what is done (with commit hashes), what is left, the very next step, how to verify it, and anything uncommitted. Never pass \`--notes\`, which replaces the notes field.
+- For each bead with work left (claimed, in progress or touched here), add a dated resume note with \`bd comment <id> "..."\`: what is done (with commit hashes), what is left, the very next step, how to verify it, and anything uncommitted. Never write to the notes field (\`bd note\`, \`--append-notes\`, \`--notes\`): it is one field, and a second machine writing to it blocks syncing.
 - Create beads (\`bd create\`) for new work found and for work deliberately postponed, with the reason; use \`--deps discovered-from:<id>\` where it came out of another bead.
-- Record decisions made, and open questions with the options discussed, as notes on the beads they belong to.
+- Record decisions made, and open questions with the options discussed, as comments on the beads they belong to.
 
-Only append and create. Don't close beads, change their status, add memories, commit or push: those wait for the user's /beads-handoff. Run \`bd show <id>\` first where you need to see what a bead already says. Ask nothing; if there is nothing to record, say so. End with one line listing the beads you wrote to.`
+Only comment and create. Don't close beads, change their status, add memories, commit or push: those wait for the user's /beads-handoff. Run \`bd show <id>\` first where you need to see what a bead already says, in its notes and its comments. Ask nothing; if there is nothing to record, say so. End with one line listing the beads you wrote to.`
 
 export const COMPACT_INSTRUCTIONS =
-  'This project tracks work in beads (bd). Keep every bead ID this conversation created, claimed, noted or closed, with its current state and the next step on it, and point to `bd show <id>` for detail rather than restating bead notes.'
+  'This project tracks work in beads (bd). Keep every bead ID this conversation created, claimed, noted or closed, with its current state and the next step on it, and point to `bd show <id>` for detail rather than restating what the beads say.'
 
 // The user's own instructions for the summary come first, then the plugin's.
 // Adding them twice changes nothing.

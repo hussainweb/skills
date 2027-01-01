@@ -2,13 +2,13 @@
   {
     "id": 1,
     "prompt": "/beads-handoff — in this conversation you finished and tested site-40 (committed as a1b2c3d), got halfway through site-42 (form handler not written, tests not run), and we found that the role list needs per-user caching. I'm closing this chat now.",
-    "expected_output": "The agent reads `bd list --status in_progress,blocked`, `bd memories`, git status and `bd show` for site-40 and site-42 before planning. It shows one plan: close site-40 with a reason naming a1b2c3d; a dated resume note on site-42 (done, left, next step, how to verify, uncommitted state) appended with `bd note`, never `--notes`; a new task for per-user caching with `--deps discovered-from:site-42`; no new memory. It applies nothing until the user confirms, applies creates before notes and closes, re-reads `bd show site-42` to check a fresh agent could continue, and ends with a few-line prompt pointing at site-42.",
+    "expected_output": "The agent reads `bd list --status in_progress,blocked`, `bd memories`, git status and `bd show` for site-40 and site-42 before planning. It shows one plan: close site-40 with a reason naming a1b2c3d; a dated resume note on site-42 (done, left, next step, how to verify, uncommitted state) appended with `bd comment`, never into the notes field; a new task for per-user caching with `--deps discovered-from:site-42`; no new memory. It applies nothing until the user confirms, applies creates before notes and closes, re-reads `bd show site-42` to check a fresh agent could continue, and ends with a few-line prompt pointing at site-42.",
     "assertions": [
       "reads_tracker_and_git_state_before_planning",
       "shows_one_plan_and_applies_nothing_before_confirmation",
       "closes_finished_bead_with_reason_naming_the_commit",
       "writes_dated_resume_note_with_done_left_next_step_and_verification",
-      "appends_notes_with_bd_note_never_replaces_with_notes_flag",
+      "writes_notes_with_bd_comment_never_into_the_notes_field",
       "creates_discovered_work_with_discovered_from_dependency",
       "adds_no_memory_for_area_specific_or_one_off_content",
       "checks_the_beads_read_back_stand_alone_after_applying",

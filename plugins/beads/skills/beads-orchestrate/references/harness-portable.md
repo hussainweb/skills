@@ -9,7 +9,7 @@ Load this file when neither `invoke_subagent` nor `Agent` + `SendMessage` is in 
 | Batch upfront questions (Phase 1) | `question` tool if available; otherwise numbered plain-text questions with `(Recommended)` first |
 | Spawn implementation or wave-verifier agent | `task` (`subagent_type: "general"` for writers, `"explore"` or read-only profile for triage/verifiers, `model: "<provider/model>"`), or the runtime's subagent tool |
 | Resume warm under-budget agent | Pass the returned `task_id` / session ID back to `task` (where supported); otherwise start a fresh agent from the bead's hand-off notes |
-| Graceful stop mid-turn | Where mid-turn messaging is unavailable, rely on the ~50-tool-call budget and per-commit `bd note` checkpoints so no run grows large enough to leave unrecoverable state |
+| Graceful stop mid-turn | Where mid-turn messaging is unavailable, rely on the ~50-tool-call budget and per-commit `bd comment` checkpoints so no run grows large enough to leave unrecoverable state |
 
 If the runtime has **no subagent tool at all**, tell the user with the Phase 1 pace note and execute the wave plan sequentially one group at a time in isolated branches/worktrees, committing atomically and recording `bd note` checkpoints after each commit.
 

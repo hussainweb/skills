@@ -40,11 +40,13 @@ when you reach Phase 3 and Phase 4:
 - **Record first, act second.** A decision the user makes is written as a dated note on the
   bead it governs before any agent acts on it. Record it once, on the bead it belongs to,
   and point to it from everywhere else rather than restating it.
-- **Append notes, never replace them.** `bd note <id> "<text>"` appends. `bd update <id>
-  --notes "<text>"` **replaces the whole notes field**, and one agent adding a line that way
-  wiped a bead's entire hand-off history; the only way back was `bd history <id> --json`.
-  Never pass `--notes` to a bead that already has notes, and make sure no prompt you write
-  does either. `--append-notes` is the long form of `bd note`.
+- **Write notes as comments, never into the notes field.** `bd comment <id> "<text>"` adds
+  a dated, attributed row that merges cleanly across machines. A bead's notes are one field:
+  `bd note` and `--append-notes` rewrite it, so two clones that each append cannot sync until
+  the conflict is resolved by hand, and `bd update <id> --notes` **replaces it whole** (one
+  agent wiped a bead's hand-off history that way; the way back was `bd history <id> --json`).
+  Where this skill says note, it means a comment, in every prompt you write too. `bd show`
+  prints both, under COMMENTS and NOTES: read both, write only comments.
 - **Quota is shared, and it runs out.** Every agent draws on the user's one usage limit, and
   what an agent costs is its model times the context it carries times the requests it makes.
   Give each agent the cheapest model tier that can do its beads (Phase 2), cap how many run
@@ -120,7 +122,7 @@ answer.
 Record every answer on its bead **before** launching anything:
 
 ```bash
-bd note <id> "2026-09-26, decided by <user>: use a plain text column for role_id; no foreign key. Reason: roles live in code, not the DB."
+bd comment <id> "2026-09-26, decided by <user>: use a plain text column for role_id; no foreign key. Reason: roles live in code, not the DB."
 ```
 
 **Settle the scope in the same batch.** The default is to keep going: the session covers
@@ -238,7 +240,7 @@ own, git and deploy policy, and the report format.
   agent's beads (tools, frameworks, paths, deploy targets), run `bd memories <keyword>` for
   each, and paste at most about eight matches verbatim into the prompt (paraphrasing loses
   the trap), always including standing conventions (signing, attribution, push policy).
-  Record the keys passed (`bd note <id> "memories passed: <keys>"`).
+  Record the keys passed (`bd comment <id> "memories passed: <keys>"`).
 - **Set the model explicitly on every agent you spawn**, resume or relaunch, including any
   probe, triage or wave-verifier agent.
 - **Run at most three implementation agents at once** unless the user chose another cap.
@@ -300,7 +302,7 @@ a tool round or two with a clean tree and a hand-off:
 1. Finish only the edit you are in the middle of, and only if it is seconds from done.
 2. Run the gates once. Commit every coherent piece that passes, as atomic Conventional
    Commits. Do not push anything new; let an in-flight push finish its CI watch.
-3. `bd note <bead>` with what is committed (hashes, and what each covers), what is
+3. `bd comment <bead>` with what is committed (hashes, and what each covers), what is
    uncommitted and partial, what the next step is, and the worktree path and branch.
 4. Reply with the report format, kept short. Leave the worktree in place.
 

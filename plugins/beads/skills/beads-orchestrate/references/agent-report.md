@@ -34,7 +34,7 @@ a reverted deploy, a guard or gate bypassed, a security concern. "None" if none.
 (keys), and any trap you hit that no memory covers. "None" if none.>
 ```
 
-Keep it short. The details belong in the commits and the bead notes, not the report.
+Keep it short. The details belong in the commits and the bead comments, not the report.
 
 ## Relaying a report to the user
 

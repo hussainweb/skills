@@ -27,9 +27,14 @@ most of what was said in the conversation goes nowhere at all.
 
 ## Rules that hold throughout
 
-- **Append notes, never replace them.** `bd note <id> "<text>"` appends. `bd update <id>
-  --notes` replaces the whole notes field and destroys earlier sessions' notes. Never pass
-  `--notes` to a bead that already has notes.
+- **Write notes as comments, never into the notes field.** `bd comment <id> "<text>"` adds
+  a comment: a row of its own, dated and attributed, which merges cleanly when another
+  machine comments on the same bead. A bead's notes are a single field. `bd note` and
+  `--append-notes` rewrite it, so two clones that each append to the same bead cannot sync
+  until someone resolves the conflict by hand, and `bd update <id> --notes` replaces it
+  outright and destroys earlier sessions' notes. Where this skill says note, it means a
+  comment. `bd show` prints both: comments under COMMENTS, and what earlier sessions left
+  in the field under NOTES; read both, write only comments.
 - **One confirmation, then apply.** Gather everything first and show the user one plan.
   Apply nothing before they confirm it, and apply exactly what they confirmed.
 - **Knowledge attaches to beads that already exist.** Create a bead only for work (to do,
@@ -58,7 +63,7 @@ git stash list
 ```
 
 Then `bd show <id>` for every bead the conversation touched: the ones you claimed, closed,
-created, noted, or discussed by ID. Read their current description and notes; you are about
+created, noted, or discussed by ID. Read their current description, notes and comments; you are about
 to add to them, and you need to know what they already say.
 
 If the user passed an argument, it names what the next conversation should focus on. Keep
@@ -90,7 +95,7 @@ fix, not "in progress".
 For each bead with work left, write one note that a fresh agent can act on:
 
 ```bash
-bd note site-42 "2026-11-12 handoff. Done: migration and entity class (commit a1b2c3d). Left: the form handler; validation for role_id is not written. Next step: add the constraint in src/Form/RoleForm.php, then run the kernel tests (ddev phpunit --group site_roles), which were not run this session. Uncommitted: none. Watch out: the role list comes from code, not the DB, so don't add a foreign key (decided by the user today)."
+bd comment site-42 "2026-11-12 handoff. Done: migration and entity class (commit a1b2c3d). Left: the form handler; validation for role_id is not written. Next step: add the constraint in src/Form/RoleForm.php, then run the kernel tests (ddev phpunit --group site_roles), which were not run this session. Uncommitted: none. Watch out: the role list comes from code, not the DB, so don't add a foreign key (decided by the user today)."
 ```
 
 Date it, say what is done with commit hashes, what is left, the very next step, how to

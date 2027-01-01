@@ -168,8 +168,8 @@ test('a typed /compact waits for the checkpoint, then goes on with its own instr
   expect(checkpointPrompts(prompts)).toHaveLength(1)
 
   // The checkpoint's turn writes three times, then ends.
-  await bash($, 'bd note stele-zyi "resume note"')
-  await bash($, 'bd create "Cache roles" -t task && bd note stele-1 "x"')
+  await bash($, 'bd comment stele-zyi "resume note"')
+  await bash($, 'bd create "Cache roles" -t task && bd comment stele-1 "x"')
   await completeTurn($, clock)
 
   expect(toasts).toContain('Beads checkpoint: 3 bd writes; compacting')
@@ -235,7 +235,7 @@ test('an idle compaction waits for the checkpoint, and its retry goes through', 
   expect(checkpointPrompts(prompts)).toHaveLength(1)
 
   // The plugin does not compact once the checkpoint ends.
-  await bash($, 'bd note stele-zyi "resume note"')
+  await bash($, 'bd comment stele-zyi "resume note"')
   await completeTurn($, clock)
   expect(toasts).toContain('Beads checkpoint: 1 bd write')
   expect(compactions).toEqual([])
