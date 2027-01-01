@@ -1,8 +1,11 @@
 #!/usr/bin/env sh
-# Pull the Dolt remote on session start in the session's workspace, then emit
+# Sync with the Dolt remote on session start in the session's workspace, then emit
 # an empty JSON object for Antigravity's strict protojson stdout parser.
 # Antigravity runs plugin command hooks with PWD set to the directory holding
 # hooks.json, passing the session workspace on stdin as JSON.
+
+# Resolved now: the hook changes directory before it needs the script.
+plugin=$(cd "$(dirname "$0")/.." && pwd)
 
 input=$(cat)
 dir=""
@@ -38,17 +41,9 @@ if [ -z "$dir" ] || [ ! -d "$dir" ] || ! cd "$dir"; then
   exit 0
 fi
 
-root=$(git rev-parse --show-toplevel 2>/dev/null || printf '.')
-# Only an embedded database lags its remote. On a Dolt server
-# (dolt_mode "server") every write is already there, and a pull would run
-# inside the server against its own remote. bd context reads only the config
-# files, so this check answers even when the server is down. A bd that predates
-# dolt_mode prints none, and was embedded.
-if [ -d "$root/.beads" ] && command -v bd >/dev/null 2>&1; then
-  mode=$(cd "$root" && bd context --json 2>/dev/null | grep -o '"dolt_mode": *"[a-z-]*"' | sed 's/.*"\([a-z-]*\)"$/\1/')
-  if [ -z "$mode" ] || [ "$mode" = embedded ]; then
-    (cd "$root" && bd dolt pull --quiet >/dev/null 2>&1) || true
-  fi
-fi
+# bd-sync-report finds the repository, skips what has nothing to sync (no
+# beads, a Dolt server, no remote yet), pulls and pushes. Its report has
+# nowhere to go here: stdout belongs to the JSON below.
+"$plugin/bin/bd-sync-report" sync "$dir" >/dev/null 2>&1 || true
 
 printf '{}\n'
