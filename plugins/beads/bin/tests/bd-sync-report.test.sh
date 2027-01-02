@@ -45,9 +45,21 @@ esac
 BD
 chmod +x "$work/bin/bd"
 
-# The dolt client, asked only where two histories parted.
+# The dolt client, asked where two histories parted, and for the comments and
+# memories between two commits: FAKE_COMMENTS and FAKE_MEMORIES hold the rows
+# for what was unsent ("origin/main" in the query), and the arrivals are fixed.
 mkdir -p "$work/repo/.beads/embeddeddolt/t"
-printf '#!/usr/bin/env sh\n[ "$1" = merge-base ] && echo base0000\n' > "$work/bin/dolt"
+cat > "$work/bin/dolt" <<'DOLT'
+#!/usr/bin/env sh
+[ "$1" = merge-base ] && { echo base0000; exit 0; }
+[ "$1" = sql ] || exit 1
+for query; do :; done
+case $query in
+  *"'origin/main', 'before00', 'comments'"*) [ -z "${FAKE_COMMENTS-}" ] || printf 'to_issue_id,count(*)\n%s\n' "$FAKE_COMMENTS" | tr '@' '\n' ;;
+  *"'origin/main', 'before00', 'config'"*) [ -z "${FAKE_MEMORIES-}" ] || printf 'diff_type,key\n%s\n' "$FAKE_MEMORIES" | tr '@' '\n' ;;
+  *"'before00', 'after000', 'comments'"*) [ -z "${FAKE_COMMENTS-}" ] || printf 'to_issue_id,count(*)\nt-old,2\nt-quiet,1\n' ;;
+esac
+DOLT
 chmod +x "$work/bin/dolt"
 
 failures=0
@@ -84,6 +96,19 @@ behind: 0
 in: + t-in: Came from elsewhere
 in: ~ t-old (status: open -> closed)
 out: + t-out: Made here" 0 FAKE_AHEAD=1 FAKE_BEHIND=2 --
+
+check "comments and memories are listed, which bd diff leaves out" \
+"state: ok
+ahead: 0
+behind: 0
+in: + t-in: Came from elsewhere
+in: ~ t-old (status: open -> closed) [2 new comments]
+in: ~ t-quiet (1 new comment)
+out: + t-out: Made here [1 new comment]
+out: ~ t-note (3 new comments)
+out: + memory:style
+out: - memory:old" 0 \
+  FAKE_AHEAD=1 FAKE_BEHIND=2 FAKE_COMMENTS=t-note,3@t-out,1 FAKE_MEMORIES=added,kv.memory.style@removed,kv.memory.old --
 
 check "status reports the counts and syncs nothing" \
 "state: ok

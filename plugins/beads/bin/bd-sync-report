@@ -18,11 +18,15 @@
 #   ahead: <commits only here>      behind: <commits only on the remote>
 #   in:  + <id>: <title>            a bead that arrived (+ new, ~ changed, - gone)
 #   out: ~ <id> (<field>: a -> b)   a bead that was sent
+#   out: ~ <id> (2 new comments)    comments, which bd diff does not show
+#   in:  + memory:<key>             a memory (bd remember)
 #   here: / there:                  (diff) a bead changed only here, only there
 #   note: <anything else worth knowing>
 #
 # The counts are Dolt commits, not beads, and they compare this clone with the
 # remote: work left unpushed on another machine is invisible from here.
+# Comments and memories are read with the dolt client; without it they move
+# all the same, and only the counts show it.
 #
 # Exit status: 0, except 2 on a merge conflict, 1 on an error or a check that
 # got no answer (unknown) and 64 on a bad argument. Offline is not an error:
@@ -42,7 +46,7 @@ while [ $# -gt 0 ]; do
     sync | status | diff) mode=$1 ;;
     --detach) detach=1 ;;
     -h | --help)
-      sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     -*)
@@ -71,7 +75,8 @@ command -v bd >/dev/null 2>&1 || finish skipped "bd is not installed"
 # already there, and a sync would run inside the server against its own remote.
 # bd context reads only the config files. A bd that predates dolt_mode prints
 # none, and was embedded.
-storage=$(bd context --json 2>/dev/null | grep -o '"dolt_mode": *"[a-z-]*"' | sed 's/.*"\([a-z-]*\)"$/\1/')
+context=$(bd context --json 2>/dev/null)
+storage=$(printf '%s' "$context" | grep -o '"dolt_mode": *"[a-z-]*"' | sed 's/.*"\([a-z-]*\)"$/\1/')
 [ "${storage:-embedded}" = embedded ] || finish skipped "beads are on a Dolt server; there is nothing to sync"
 
 if [ "$detach" = 1 ]; then
@@ -142,10 +147,50 @@ print_counts() {
   [ -z "$behind" ] || printf 'behind: %s\n' "$behind"
 }
 
-# The beads that differ between two commits, one per line, as bd diff prints
-# them: "+ id: title", "~ id (field: old -> new)", "- id: title".
+# bd diff shows a bead's fields and nothing else, so comments and memories are
+# read from the database itself with the dolt client, beside bd. Refs go into
+# a query, so only what a commit or branch name can hold gets that far.
+database=$(printf '%s' "$context" | field database '"[^"]*"')
+store=.beads/embeddeddolt/$database
+
+query() {
+  command -v dolt >/dev/null 2>&1 && [ -n "$database" ] && [ -d "$store" ] || return 0
+  case "$1$2" in *[!A-Za-z0-9/_.~-]*) return 0 ;; esac
+  (cd "$store" && limited 20 dolt sql -r csv -q "$3" 2>/dev/null) | sed 1d
+}
+
+# "<id> <count>" for each bead that gained comments between two commits.
+commented() {
+  query "$1" "$2" "select to_issue_id, count(*) from dolt_diff('$1', '$2', 'comments') where diff_type = 'added' group by to_issue_id order by to_issue_id" | tr ',' ' '
+}
+
+# "+ memory:<key>" for each memory added, "~" changed, "-" forgotten.
+memories() {
+  query "$1" "$2" "select diff_type, coalesce(to_key, from_key) from dolt_diff('$1', '$2', 'config') where coalesce(to_key, from_key) like 'kv.memory.%' order by 2" |
+    sed -n 's/^added,kv\.memory\./+ memory:/p; s/^modified,kv\.memory\./~ memory:/p; s/^removed,kv\.memory\./- memory:/p'
+}
+
+# What differs between two commits, one per line. Beads as bd diff prints
+# them: "+ id: title", "~ id (field: old -> new)", "- id: title". A bead with
+# new comments gets them counted on its line, or a line of its own when
+# nothing else about it changed. Memories follow.
 changes() {
-  bd diff "$1" "$2" 2>/dev/null | grep -E '^[[:space:]]+[+~-] ' | sed 's/^[[:space:]]*//'
+  fields=$(bd diff "$1" "$2" 2>/dev/null | grep -E '^[[:space:]]+[+~-] ' | sed 's/^[[:space:]]*//')
+  {
+    [ -z "$fields" ] || printf '%s\n' "$fields"
+  } | COMMENTED=$(commented "$1" "$2") awk '
+    function counted(n) { return n == 1 ? "1 new comment" : n " new comments" }
+    BEGIN {
+      rows = split(ENVIRON["COMMENTED"], row, "\n")
+      for (i = 1; i <= rows; i++) if (split(row[i], part, " ") == 2) { order[++beads] = part[1]; count[part[1]] = part[2] }
+    }
+    {
+      id = $2
+      sub(/:$/, "", id)
+      if (id in count) { print $0 " [" counted(count[id]) "]"; delete count[id] } else print
+    }
+    END { for (i = 1; i <= beads; i++) if (order[i] in count) print "~ " order[i] " (" counted(count[order[i]]) ")" }'
+  memories "$1" "$2"
 }
 
 print_list() {
@@ -183,10 +228,9 @@ if [ "$mode" = diff ]; then
 
   # Where the two histories parted. bd has no command for it, so it takes the
   # dolt client, reading the database beside bd.
-  database=$(bd context --json 2>/dev/null | field database '"[^"]*"')
   base=
-  if command -v dolt >/dev/null 2>&1 && [ -d ".beads/embeddeddolt/$database" ]; then
-    base=$(cd ".beads/embeddeddolt/$database" && dolt merge-base HEAD origin/main 2>/dev/null)
+  if command -v dolt >/dev/null 2>&1 && [ -d "$store" ]; then
+    base=$(cd "$store" && dolt merge-base HEAD origin/main 2>/dev/null)
   fi
 
   here=
@@ -207,7 +251,7 @@ if [ "$mode" = diff ]; then
   # A child made with --parent takes its number from a counter on the parent,
   # so the same id on both sides is two different beads, and a sync will halt.
   if [ -n "$here" ] && [ -n "$there" ]; then
-    clash=$(printf '%s\n' "$there" | awk '$1 == "+" { sub(/:$/, "", $2); print $2 }' | while read -r id; do
+    clash=$(printf '%s\n' "$there" | awk '$1 == "+" && $2 !~ /^memory:/ { sub(/:$/, "", $2); print $2 }' | while read -r id; do
       printf '%s\n' "$here" | awk -v id="$id" '$1 == "+" { sub(/:$/, "", $2); if ($2 == id) print id }'
     done | tr '\n' ' ' | sed 's/ $//')
     [ -z "$clash" ] || printf 'note: %s exist on both sides as different beads (children numbered under the same parent); a sync will halt on them\n' "$clash"
@@ -240,9 +284,8 @@ case "$code:$outcome" in
     # fetched but not merged; it arrived, it was not sent.
     sent=$unsent
     if [ -n "$arrived" ] && [ -n "$sent" ]; then
-      ids=$(printf '%s\n' "$arrived" | awk '{ sub(/:$/, "", $2); print $2 }')
-      sent=$(printf '%s\n' "$sent" | awk -v ids="$ids" '
-        BEGIN { n = split(ids, a, "\n"); for (i = 1; i <= n; i++) seen[a[i]] = 1 }
+      sent=$(printf '%s\n' "$sent" | ARRIVED=$(printf '%s\n' "$arrived" | awk '{ sub(/:$/, "", $2); print $2 }') awk '
+        BEGIN { n = split(ENVIRON["ARRIVED"], a, "\n"); for (i = 1; i <= n; i++) seen[a[i]] = 1 }
         { id = $2; sub(/:$/, "", id); if (!(id in seen)) print }')
     fi
     printf 'state: ok\n'
@@ -252,6 +295,8 @@ case "$code:$outcome" in
     fi
     print_list in "$arrived"
     print_list out "$sent"
+    [ -z "$before" ] || [ "$before" = "$after" ] || [ -n "$arrived" ] ||
+      printf 'note: commits arrived that change no bead, comment or memory\n'
     exit 0
     ;;
   2:*)
