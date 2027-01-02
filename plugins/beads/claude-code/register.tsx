@@ -16,6 +16,7 @@ import {
   IDLE_COMPACTION_MS,
   SYNC_CHECK_MS,
   SYNC_CHECK_OFFLINE_MS,
+  SYNC_RETRY_MS,
   type SyncReport,
   countBdChanges,
   countBdWrites,
@@ -24,6 +25,7 @@ import {
   describeWrites,
   estimateTokens,
   formatTokens,
+  hasReading,
   isNearAutoCompact,
   parseBeads,
   parseStorage,
@@ -45,6 +47,10 @@ const checkpoint = atom({ plugin: 'beads', key: 'checkpoint' } as const, FRESH)
 // How this clone stands against its Dolt remote; null until a check has
 // answered, and where there is nothing to compare with.
 const sync = atom({ plugin: 'beads', key: 'sync' } as const, null)
+
+// The session's own writes not yet known to be sent, which is what the sync
+// at exit goes by.
+const unsent = atom({ plugin: 'beads', key: 'unsent' } as const, 0)
 
 const TITLE_CHARS = 40
 
@@ -108,7 +114,8 @@ const syncReport = async (
 // One run against the remote at a time, and when the last one started. A sync
 // holds the database for as long as the network takes, and a bd command the
 // session runs meanwhile waits for it, so nothing here starts during a turn.
-type Remote = { isBusy: boolean; checkedAt: number; isStale: boolean }
+// `isUnread`: the last run did not get to look, and is due again sooner.
+type Remote = { isBusy: boolean; checkedAt: number; isStale: boolean; isUnread: boolean }
 
 const withRemote = async (
   $: EngineInterface,
@@ -125,7 +132,11 @@ const withRemote = async (
   try {
     const report = await work()
 
+    remote.isUnread = !hasReading(report)
+
     if (report !== undefined) await update($, sync, prev => syncStateOf(report, prev ?? null, isCheck))
+    // Nothing is left to send once the remote has everything this clone has.
+    if (report?.state === 'ok' && report.ahead === 0) await update($, unsent, () => 0)
 
     return report
   } finally {
@@ -164,7 +175,8 @@ const isCheckDue = async ($: EngineInterface, remote: Remote): Promise<boolean> 
   if (remote.isBusy || b === null || b.server !== undefined) return false
   if (remote.isStale) return true
 
-  const every = (await read($, sync))?.state === 'offline' ? SYNC_CHECK_OFFLINE_MS : SYNC_CHECK_MS
+  const offline = (await read($, sync))?.state === 'offline' ? SYNC_CHECK_OFFLINE_MS : SYNC_CHECK_MS
+  const every = remote.isUnread ? SYNC_RETRY_MS : offline
 
   return (await $.clock.now()) - remote.checkedAt >= every
 }
@@ -283,7 +295,7 @@ const orderBandRows = (rows: readonly AbovePromptRow[]): AbovePromptRow[] => [
 export const register: Register = (on, options) => {
   const isCheckpointOn = options.checkpoint !== false
   const checkpointAt = typeof options.checkpointAt === 'number' ? options.checkpointAt : 85
-  const remote: Remote = { isBusy: false, checkedAt: 0, isStale: false }
+  const remote: Remote = { isBusy: false, checkedAt: 0, isStale: false, isUnread: false }
 
   on('session.start', async ($, e, next) => {
     const result = await next(e)
@@ -307,6 +319,7 @@ export const register: Register = (on, options) => {
       // Each write is a commit the remote lacks, counted here so the row
       // moves without asking the network.
       if (changes > 0) {
+        await update($, unsent, prev => (prev ?? 0) + changes)
         await update($, sync, prev =>
           prev === null || prev === undefined ? null : { ...prev, ahead: prev.ahead + changes },
         )
@@ -461,7 +474,9 @@ export const register: Register = (on, options) => {
     // and a plugin being turned off is not a session ending.
     const isLeaving = e.reason !== 'clear' && e.reason !== 'resume' && e.reason !== 'unload'
 
-    if (isLeaving && ((await read($, sync))?.ahead ?? 0) > 0) {
+    const waiting = ((await read($, unsent)) ?? 0) + ((await read($, sync))?.ahead ?? 0)
+
+    if (isLeaving && waiting > 0) {
       await syncReport($, ['sync', '--detach'], 3_000)
     }
 

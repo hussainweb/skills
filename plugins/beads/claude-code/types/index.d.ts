@@ -16,7 +16,8 @@ export type BeadsState = {
 // of bin/bd-sync-report found it: `ok` (the remote answered), `offline`,
 // `conflict` (a sync halted on a merge conflict) or `error`. `ahead` and
 // `behind` are Dolt commits, and `ahead` also counts the bd writes the
-// session has made since. Null where there is no remote to compare with.
+// session has made since. Null where there is no remote to compare with, and
+// until a run has managed to look.
 export type SyncState = {
   state: 'ok' | 'offline' | 'conflict' | 'error'
   ahead: number
@@ -45,6 +46,14 @@ export type CheckpointState = {
 
 declare module 'claude-code' {
   interface PluginState {
-    beads: { beads: BeadsState | null; checkpoint: CheckpointState; sync: SyncState | null }
+    beads: {
+      beads: BeadsState | null
+      checkpoint: CheckpointState
+      sync: SyncState | null
+      // The bd writes this session has made since a sync last left nothing to
+      // send. Kept apart from `sync`, which is null whenever the remote could
+      // not be read, so the sync at exit does not depend on that reading.
+      unsent: number
+    }
   }
 }

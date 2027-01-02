@@ -444,6 +444,39 @@ test('leaving with unsent writes starts a sync in the background', async ($, on)
   expect(scriptCalls(calls)).toEqual(['sync', 'sync --detach'])
 })
 
+test('writes are sent at exit even when the remote could not be read at the start', async ($, on) => {
+  const report = { sync: 'state: busy\nnote: another sync is running\n' }
+  const { calls, clock } = engine(on, { hasBeads: true, inProgress: [], report })
+  await startSession($, clock)
+  await bash($, 'bd create "One"')
+
+  expect(await rowText($)).toBe('111 ready · 1 deferred due · 3 memories · prime ~3.3k tokens')
+
+  await endSession($, 'prompt_input_exit')
+
+  expect(scriptCalls(calls)).toEqual(['sync', 'sync --detach'])
+})
+
+test('a check that got no answer keeps the row and is tried again after a minute', async ($, on) => {
+  const report = { sync: 'state: ok\nahead: 2\nbehind: 0\n', status: 'state: unknown\nnote: no answer\n' }
+  const { calls, clock } = engine(on, { hasBeads: true, inProgress: [], report })
+  await startSession($, clock)
+  await clock.advance(5 * 60_000)
+  await completeTurn($, clock)
+
+  expect(await rowText($)).toBe('111 ready · 1 deferred due · 3 memories · prime ~3.3k tokens · ↑2')
+
+  await clock.advance(30_000)
+  await completeTurn($, clock)
+
+  expect(scriptCalls(calls)).toEqual(['sync', 'status'])
+
+  await clock.advance(30_000)
+  await completeTurn($, clock)
+
+  expect(scriptCalls(calls)).toEqual(['sync', 'status', 'status'])
+})
+
 test('leaving with nothing to send, /clear and a resume start no sync', async ($, on) => {
   const { calls, clock } = engine(on, { hasBeads: true, report: { sync: LEVEL } })
   await startSession($, clock)

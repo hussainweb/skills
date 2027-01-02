@@ -130,6 +130,12 @@ export const parseSyncReport = (stdout: string): SyncReport | undefined => {
 
 const SYNC_STATES = ['ok', 'offline', 'conflict', 'error'] as const
 
+// Whether the run got to look at the remote at all. Another sync held the
+// database (busy), it was only started (started), or the check itself failed
+// (unknown): none of those says anything about the remote.
+export const hasReading = (report: SyncReport | undefined): report is SyncReport =>
+  report !== undefined && !['busy', 'started', 'unknown'].includes(report.state)
+
 // Where a report leaves the row. A report that says nothing about the remote
 // (no beads here, a Dolt server, no remote yet) clears it; one from a run
 // that did not get to look (another sync held the database) keeps what the
@@ -143,7 +149,7 @@ export const syncStateOf = (
   prev: SyncState | null,
   isCheck = false,
 ): SyncState | null => {
-  if (report.state === 'busy' || report.state === 'started') return prev
+  if (!hasReading(report)) return prev
 
   const state = SYNC_STATES.find(s => s === report.state)
 
@@ -161,6 +167,8 @@ export const syncStateOf = (
 // rationed harder while the remote does not answer.
 export const SYNC_CHECK_MS = 5 * 60_000
 export const SYNC_CHECK_OFFLINE_MS = 15 * 60_000
+// A run that did not get to look is tried again sooner.
+export const SYNC_RETRY_MS = 60_000
 
 // The bd subcommands that change the database, each a commit the remote does
 // not have yet, with what follows on the command line up to the next command.
