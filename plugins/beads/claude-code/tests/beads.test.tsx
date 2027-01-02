@@ -375,6 +375,18 @@ test('a bd write moves the row ahead without asking the remote', async ($, on) =
   expect(scriptCalls(calls)).toEqual(['sync'])
 })
 
+test('every command that writes moves the row ahead, and the ones that only read do not', async ($, on) => {
+  const { clock } = engine(on, { hasBeads: true, inProgress: [], report: { sync: LEVEL } })
+  await startSession($, clock)
+  await bash($, 'bd supersede stele-a --with stele-b && bd set-state stele-a phase=review; bd rename stele-a stele-c')
+  await bash($, 'bd comments add stele-a "Two" && bd dep add stele-a stele-b')
+  await bash($, 'bd dep list stele-a; bd dep tree stele-a | head; bd label list; bd comments stele-a; bd todo')
+  await bash($, 'bd update --help && bd create -h')
+  await clock.settle()
+
+  expect(await rowText($)).toBe('111 ready · 1 deferred due · 3 memories · prime ~3.3k tokens · ↑5')
+})
+
 test('the remote is asked again only after five minutes, and never by a subagent', async ($, on) => {
   const report = { sync: LEVEL, status: 'state: ok\nahead: 0\nbehind: 4\n' }
   const { calls, clock } = engine(on, { hasBeads: true, inProgress: [], report })

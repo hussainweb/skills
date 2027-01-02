@@ -149,11 +149,26 @@ export const SYNC_CHECK_MS = 5 * 60_000
 export const SYNC_CHECK_OFFLINE_MS = 15 * 60_000
 
 // The bd subcommands that change the database, each a commit the remote does
-// not have yet.
+// not have yet, with what follows on the command line up to the next command.
 const BD_CHANGE =
-  /(?:^|[\s;&|(])bd\s+(?:note|comment|create|q|update|close|reopen|defer|undefer|dep|link|label|tag|assign|priority|delete|remember|forget)\b/g
+  /(?:^|[\s;&|(])bd\s+(note|comments?|create|q|update|edit|close|reopen|defer|undefer|dep|link|label|tag|assign|unclaim|priority|delete|duplicate|supersede|set-state|rename|todo|import|promote|remember|forget)\b([^;&|\n]*)/g
 
-export const countBdChanges = (command: string): number => command.match(BD_CHANGE)?.length ?? 0
+// The forms of those that only read: asking for help, and the listing
+// subcommands of the ones that have any.
+const ASKS_HELP = /(?:^|\s)(?:--help|-h)(?:\s|$)/
+const READS: Record<string, RegExp> = {
+  dep: /^\s+(?:list|tree|cycles)\b/,
+  label: /^\s+(?:list|list-all)\b/,
+  comments: /^\s+(?!add\b)/,
+  todo: /^\s*(?:list\b|$)/,
+}
+
+// How many writes a command line makes, as far as its text tells: a write
+// that failed still counts, which costs one sync with nothing to send.
+export const countBdChanges = (command: string): number =>
+  [...command.matchAll(BD_CHANGE)].filter(
+    ([, verb = '', rest = '']) => !ASKS_HELP.test(rest) && READS[verb]?.test(rest) !== true,
+  ).length
 
 // A bd command that talks to the remote itself, after which the row's reading
 // is out of date whatever its age.
