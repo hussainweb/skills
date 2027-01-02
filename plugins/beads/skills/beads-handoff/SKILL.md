@@ -6,7 +6,7 @@ argument-hint: "[what the next conversation should focus on]"
 allowed-tools: Bash, Read, Grep, Glob, Edit, Write, AskUserQuestion
 metadata:
   authors: "Hussain Abbas"
-  version: "1.0.1"
+  version: "1.1.0"
 ---
 
 # Handing a conversation off to beads

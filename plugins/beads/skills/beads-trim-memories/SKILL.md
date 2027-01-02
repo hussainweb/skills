@@ -6,7 +6,7 @@ argument-hint: "[keyword to limit the review, e.g. deploy]"
 allowed-tools: Bash, Read, Grep, Glob, Edit, Write, Agent, AskUserQuestion
 metadata:
   authors: "Hussain Abbas"
-  version: "1.2.1"
+  version: "1.2.2"
 ---
 
 # Trimming beads memories

@@ -4,7 +4,7 @@ description: Run a multi-agent development session over a batch of beads (`bd`) 
 allowed-tools: Bash, Read, Grep, Glob, Agent, SendMessage, AskUserQuestion
 metadata:
   authors: "Hussain Abbas"
-  version: "1.6.2"
+  version: "1.7.0"
 ---
 
 # Beads orchestration
