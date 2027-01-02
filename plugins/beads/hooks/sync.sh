@@ -42,8 +42,9 @@ if [ -z "$dir" ] || [ ! -d "$dir" ] || ! cd "$dir"; then
 fi
 
 # bd-sync-report finds the repository, skips what has nothing to sync (no
-# beads, a Dolt server, no remote yet), pulls and pushes. Its report has
-# nowhere to go here: stdout belongs to the JSON below.
-"$plugin/bin/bd-sync-report" sync "$dir" >/dev/null 2>&1 || true
+# beads, a Dolt server, no remote yet), pulls and pushes. It runs on its own:
+# the hook has ten seconds, a slow remote takes longer, and the report has
+# nowhere to go here anyway, as stdout belongs to the JSON below.
+"$plugin/bin/bd-sync-report" sync --detach "$dir" >/dev/null 2>&1 || true
 
 printf '{}\n'
