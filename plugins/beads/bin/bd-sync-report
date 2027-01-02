@@ -14,7 +14,7 @@
 # moved. This prints one "key: value" line per fact instead, for a person and
 # for the plugin's row alike:
 #
-#   state: ok | offline | conflict | busy | skipped | started | error
+#   state: ok | offline | conflict | busy | unknown | skipped | started | error
 #   ahead: <commits only here>      behind: <commits only on the remote>
 #   in:  + <id>: <title>            a bead that arrived (+ new, ~ changed, - gone)
 #   out: ~ <id> (<field>: a -> b)   a bead that was sent
@@ -24,8 +24,9 @@
 # The counts are Dolt commits, not beads, and they compare this clone with the
 # remote: work left unpushed on another machine is invisible from here.
 #
-# Exit status: 0, except 2 on a merge conflict, 1 on an error and 64 on a bad
-# argument. Offline is not an error: local writes stay local until the next run.
+# Exit status: 0, except 2 on a merge conflict, 1 on an error or a check that
+# got no answer (unknown) and 64 on a bad argument. Offline is not an error:
+# local writes stay local until the next run.
 
 set -u
 
@@ -41,7 +42,7 @@ while [ $# -gt 0 ]; do
     sync | status | diff) mode=$1 ;;
     --detach) detach=1 ;;
     -h | --help)
-      sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     -*)
@@ -111,16 +112,29 @@ field() {
 }
 
 # Sets reachable, ahead and behind from the first remote. Unreachable, the
-# counts are the ones from the last time the remote answered.
+# counts are the ones from the last time the remote answered, or none when it
+# never has. Returns 2 when there is no remote, and 1 when the check itself
+# failed, which says nothing about the remote either way.
 counts() {
   reachable=false
   ahead=
   behind=
   status=$(limited 30 bd federation status --json 2>/dev/null) || return 1
+  case $(printf '%s' "$status" | tr -d ' \n\t') in
+    *'"peers":[]'*) return 2 ;;
+    *'"peers":['*) ;;
+    *) return 1 ;;
+  esac
   reachable=$(printf '%s' "$status" | field Reachable '[a-z]*')
   ahead=$(printf '%s' "$status" | field LocalAhead '[0-9]*')
   behind=$(printf '%s' "$status" | field LocalBehind '[0-9]*')
-  [ -n "$ahead" ]
+  [ -n "$ahead" ] || [ "$reachable" = false ]
+}
+
+# Ends a status or diff run whose look at the remote gave nothing to print.
+no_counts() {
+  [ "$1" != 2 ] || finish skipped "no Dolt remote to compare with"
+  finish unknown "the check of the remote gave no answer (bd federation status failed or timed out); this says nothing about the remote" 1
 }
 
 print_counts() {
@@ -144,9 +158,7 @@ print_list() {
 }
 
 if [ "$mode" = status ]; then
-  if ! counts; then
-    finish skipped "no Dolt remote to compare with"
-  fi
+  counts || no_counts $?
   if [ "$reachable" = true ]; then
     printf 'state: ok\n'
   else
@@ -158,9 +170,7 @@ fi
 
 if [ "$mode" = diff ]; then
   # The status check fetches, so origin/main is the remote as it stands now.
-  if ! counts; then
-    finish skipped "no Dolt remote to compare with"
-  fi
+  counts || no_counts $?
   if [ "$reachable" = true ]; then
     printf 'state: ok\n'
   else

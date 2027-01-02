@@ -13,8 +13,9 @@ mkdir -p "$work/bin" "$work/repo/.beads" "$work/plain"
 git -C "$work/repo" init -q
 
 # The stand-in answers from the environment: FAKE_MODE, FAKE_SYNC_EXIT,
-# FAKE_SYNC_JSON, FAKE_REACHABLE, FAKE_AHEAD, FAKE_BEHIND, and a head commit
-# that changes once a sync has run.
+# FAKE_SYNC_JSON, FAKE_REACHABLE, FAKE_AHEAD, FAKE_BEHIND, FAKE_PEERS (0 for
+# no remote), FAKE_STATUS_EXIT (a failed check), and a head commit that
+# changes once a sync has run.
 cat > "$work/bin/bd" <<'BD'
 #!/usr/bin/env sh
 case "$1 ${2-}" in
@@ -23,7 +24,8 @@ case "$1 ${2-}" in
     if [ -f "$FAKE_STATE/synced" ]; then printf '{"commit": "after000"}\n'; else printf '{"commit": "before00"}\n'; fi
     ;;
   "federation status")
-    [ "${FAKE_PEERS-1}" = 0 ] && { printf '{"peers": []}\n'; exit 0; }
+    [ -z "${FAKE_STATUS_EXIT-}" ] || exit "$FAKE_STATUS_EXIT"
+    [ "${FAKE_PEERS-1}" = 0 ] && { printf '{\n  "peers": [],\n  "pendingChanges": 0\n}\n'; exit 0; }
     if [ -f "$FAKE_STATE/synced" ] && [ "${FAKE_SYNC_EXIT:-0}" = 0 ]; then a=0; b=0; else a=${FAKE_AHEAD:-0}; b=${FAKE_BEHIND:-0}; fi
     printf '{"peers": [{"Reachable": %s, "Status": {"LocalAhead": %s, "LocalBehind": %s}}]}\n' "${FAKE_REACHABLE:-true}" "$a" "$b"
     ;;
@@ -92,6 +94,18 @@ check "status says offline when the remote does not answer" \
 "state: offline
 ahead: 3
 behind: 0" 0 FAKE_AHEAD=3 FAKE_REACHABLE=false -- status
+
+check "status with no remote has nothing to compare with" \
+"state: skipped
+note: no Dolt remote to compare with" 0 FAKE_PEERS=0 -- status
+
+check "a check that fails is unknown, not a missing remote" \
+"state: unknown
+note: the check of the remote gave no answer (bd federation status failed or timed out); this says nothing about the remote" 1 \
+  FAKE_STATUS_EXIT=1 -- status
+
+check "a remote that has never answered is offline, with no counts" \
+"state: offline" 0 FAKE_AHEAD=-1 FAKE_BEHIND=-1 FAKE_REACHABLE=false -- status
 
 check "a merge conflict names the tables and exits 2" \
 "state: conflict
