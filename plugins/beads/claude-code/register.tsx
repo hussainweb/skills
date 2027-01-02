@@ -114,6 +114,7 @@ const withRemote = async (
   $: EngineInterface,
   remote: Remote,
   work: () => Promise<SyncReport | undefined>,
+  isCheck = false,
 ) => {
   if (remote.isBusy) return undefined
 
@@ -124,7 +125,7 @@ const withRemote = async (
   try {
     const report = await work()
 
-    if (report !== undefined) await update($, sync, prev => syncStateOf(report, prev ?? null))
+    if (report !== undefined) await update($, sync, prev => syncStateOf(report, prev ?? null, isCheck))
 
     return report
   } finally {
@@ -153,7 +154,7 @@ const syncBeads = async ($: EngineInterface, remote: Remote): Promise<void> => {
 
 // Asks the remote how far apart the two are, merging and pushing nothing.
 const checkRemote = async ($: EngineInterface, remote: Remote): Promise<void> => {
-  await withRemote($, remote, () => syncReport($, ['status'], 45_000))
+  await withRemote($, remote, () => syncReport($, ['status'], 45_000), true)
 }
 
 // Whether the row's reading of the remote is due another look.

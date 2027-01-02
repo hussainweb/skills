@@ -349,6 +349,22 @@ test('a sync halted on a merge conflict is said aloud and marked in yellow', asy
   await ui.unmount()
 })
 
+test('a conflict stays on the row through a later check, until the two sides are level', async ($, on) => {
+  const report = { sync: 'state: conflict\nahead: 1\nbehind: 2\n', status: 'state: ok\nahead: 2\nbehind: 3\n' }
+  const { clock } = engine(on, { hasBeads: true, inProgress: [], report })
+  await startSession($, clock)
+  await clock.advance(5 * 60_000)
+  await completeTurn($, clock)
+
+  expect(await rowText($)).toBe('111 ready · 1 deferred due · 3 memories · prime ~3.3k tokens · sync conflict')
+
+  report.status = LEVEL
+  await clock.advance(5 * 60_000)
+  await completeTurn($, clock)
+
+  expect(await rowText($)).toBe('111 ready · 1 deferred due · 3 memories · prime ~3.3k tokens · ✓ synced')
+})
+
 test('with no Dolt remote the row says nothing about one', async ($, on) => {
   const { clock } = engine(on, { hasBeads: true, inProgress: [] })
   await startSession($, clock)

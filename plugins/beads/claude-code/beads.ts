@@ -134,12 +134,26 @@ const SYNC_STATES = ['ok', 'offline', 'conflict', 'error'] as const
 // (no beads here, a Dolt server, no remote yet) clears it; one from a run
 // that did not get to look (another sync held the database) keeps what the
 // row had.
-export const syncStateOf = (report: SyncReport, prev: SyncState | null): SyncState | null => {
+//
+// `isCheck` marks a report from `status`, which only counts: it cannot know
+// that the last sync halted. So a conflict or a failure stays on the row, with
+// the new counts, until a sync goes through or the two sides are level again.
+export const syncStateOf = (
+  report: SyncReport,
+  prev: SyncState | null,
+  isCheck = false,
+): SyncState | null => {
   if (report.state === 'busy' || report.state === 'started') return prev
 
   const state = SYNC_STATES.find(s => s === report.state)
 
-  return state === undefined ? null : { state, ahead: report.ahead ?? 0, behind: report.behind ?? 0 }
+  if (state === undefined) return null
+
+  const next: SyncState = { state, ahead: report.ahead ?? 0, behind: report.behind ?? 0 }
+  const isHalted = prev?.state === 'conflict' || prev?.state === 'error'
+  const isLevel = next.ahead === 0 && next.behind === 0
+
+  return isCheck && isHalted && state === 'ok' && !isLevel ? { ...next, state: prev.state } : next
 }
 
 // How long a reading of the remote stands before the row asks again. Asking
