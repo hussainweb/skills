@@ -43,10 +43,11 @@ One `key: value` line per fact:
 | `state: offline` | The remote could not be reached. Nothing is lost: local writes stay here and go out with the next sync. The counts are from the last time it answered |
 | `state: conflict` | `bd sync` halted on a merge conflict; nothing was pushed and the local database is as it was. Exit status 2 |
 | `state: busy` | Another sync is running, or this one ran out of retries. Nothing to do but try again later |
+| `state: unknown` | The check of the remote itself failed or timed out, which says nothing about the remote. Exit status 1. Run it once more; if it fails again, say so |
 | `state: skipped` | Nothing to sync here; the `note:` says why (not a beads workspace, beads on a Dolt server, no Dolt remote yet) |
 | `state: error` | `bd sync` failed although the remote answers. Run `bd sync` to see its own message |
 | `ahead: N` / `behind: N` | Dolt commits only here / only on the remote |
-| `in:` / `out:` | A bead that arrived / was sent: `+` new, `~` changed (with the field), `-` gone |
+| `in:` / `out:` | A bead that arrived / was sent: `+` new, `~` changed (with the field), `-` gone. New comments are counted, `~ <id> (2 new comments)`, and memories are listed as `memory:<key>`; both need the `dolt` client, and go unlisted without it |
 | `here:` / `there:` | (`diff`) a bead changed only on this machine / only on the remote |
 | `note:` | Anything else, in words |
 
