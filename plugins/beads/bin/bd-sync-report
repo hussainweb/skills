@@ -147,6 +147,16 @@ print_counts() {
   [ -z "$behind" ] || printf 'behind: %s\n' "$behind"
 }
 
+# The remote's branch as this clone last saw it: the first remote, and the
+# branch this clone is on.
+remote=$(bd dolt remote list --json 2>/dev/null | field name '"[^"]*"')
+branch=$(bd vc status --json 2>/dev/null | field branch '"[^"]*"')
+upstream=${remote:-origin}/${branch:-main}
+
+comparable() {
+  bd diff "$upstream" "$upstream" >/dev/null 2>&1
+}
+
 # bd diff shows a bead's fields and nothing else, so comments and memories are
 # read from the database itself with the dolt client, beside bd. Refs go into
 # a query, so only what a commit or branch name can hold gets that far.
@@ -214,7 +224,7 @@ if [ "$mode" = status ]; then
 fi
 
 if [ "$mode" = diff ]; then
-  # The status check fetches, so origin/main is the remote as it stands now.
+  # The status check fetches, so the upstream ref is the remote as it stands now.
   counts || no_counts $?
   if [ "$reachable" = true ]; then
     printf 'state: ok\n'
@@ -226,24 +236,29 @@ if [ "$mode" = diff ]; then
 
   [ "${ahead:-0}" != 0 ] || [ "${behind:-0}" != 0 ] || exit 0
 
+  if ! comparable; then
+    printf 'note: cannot list the beads that differ: bd diff does not know %s here\n' "$upstream"
+    exit 0
+  fi
+
   # Where the two histories parted. bd has no command for it, so it takes the
   # dolt client, reading the database beside bd.
   base=
   if command -v dolt >/dev/null 2>&1 && [ -d "$store" ]; then
-    base=$(cd "$store" && dolt merge-base HEAD origin/main 2>/dev/null)
+    base=$(cd "$store" && dolt merge-base HEAD "$upstream" 2>/dev/null)
   fi
 
   here=
   there=
   if [ -n "$base" ]; then
     here=$(changes "$base" HEAD)
-    there=$(changes "$base" origin/main)
+    there=$(changes "$base" "$upstream")
   elif [ "${behind:-0}" = 0 ]; then
-    here=$(changes origin/main HEAD)
+    here=$(changes "$upstream" HEAD)
   elif [ "${ahead:-0}" = 0 ]; then
-    there=$(changes HEAD origin/main)
+    there=$(changes HEAD "$upstream")
   else
-    printf 'note: both sides have changes, and telling them apart takes the dolt client, which is not installed; bd diff HEAD origin/main shows them mixed\n'
+    printf 'note: both sides have changes, and telling them apart takes the dolt client, which is not installed; bd diff HEAD %s shows them mixed\n' "$upstream"
   fi
   print_list here "$here"
   print_list there "$there"
@@ -265,8 +280,11 @@ head_commit() {
 
 before=$(head_commit)
 # What this clone has that the remote, as last seen, does not. Taken now,
-# because the sync moves origin/main.
-unsent=$(changes origin/main "${before:-HEAD}")
+# because the sync moves the upstream ref. There is no such ref before the
+# first push, when everything here is unsent and too much to list.
+unsent=
+listed=1
+if comparable; then unsent=$(changes "$upstream" "${before:-HEAD}"); else listed=0; fi
 
 result=$(limited 90 bd sync --no-adopt --json 2>/dev/null)
 code=$?
@@ -295,6 +313,7 @@ case "$code:$outcome" in
     fi
     print_list in "$arrived"
     print_list out "$sent"
+    [ "$listed" = 1 ] || printf 'note: what was sent is not listed: bd diff did not know %s before this sync\n' "$upstream"
     [ -z "$before" ] || [ "$before" = "$after" ] || [ -n "$arrived" ] ||
       printf 'note: commits arrived that change no bead, comment or memory\n'
     exit 0

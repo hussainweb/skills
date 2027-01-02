@@ -14,8 +14,8 @@ git -C "$work/repo" init -q
 
 # The stand-in answers from the environment: FAKE_MODE, FAKE_SYNC_EXIT,
 # FAKE_SYNC_JSON, FAKE_REACHABLE, FAKE_AHEAD, FAKE_BEHIND, FAKE_PEERS (0 for
-# no remote), FAKE_STATUS_EXIT (a failed check), and a head commit that
-# changes once a sync has run.
+# no remote), FAKE_STATUS_EXIT (a failed check), FAKE_REMOTE (another name for
+# the remote), and a head commit that changes once a sync has run.
 cat > "$work/bin/bd" <<'BD'
 #!/usr/bin/env sh
 case "$1 ${2-}" in
@@ -33,7 +33,9 @@ case "$1 ${2-}" in
     if [ "$3" = HEAD ]; then printf '\n+ Added (2):\n  + t-ep.1: Child made here\n  + t-here: Only here\n'
     else printf '\n+ Added (1):\n  + t-ep.1: Child made elsewhere\n\n~ Modified (1):\n  ~ t-old (status: open -> closed)\n'; fi
     ;;
-  "diff origin/main") printf '\n+ Added (2):\n  + t-out: Made here\n  + t-in: Came from elsewhere\n' ;;
+  "dolt remote") [ -z "${FAKE_REMOTE-}" ] || printf '[{"name": "%s", "url": "u"}]\n' "$FAKE_REMOTE" ;;
+  "diff backup/main") exit 1 ;;
+  "diff origin/main") [ "$3" = origin/main ] && exit 0; printf '\n+ Added (2):\n  + t-out: Made here\n  + t-in: Came from elsewhere\n' ;;
   "diff before00") printf '\n+ Added (1):\n  + t-in: Came from elsewhere\n\n~ Modified (1):\n  ~ t-old (status: open -> closed)\n' ;;
   "sync --no-adopt")
     : > "$FAKE_STATE/synced"
@@ -110,6 +112,14 @@ out: + memory:style
 out: - memory:old" 0 \
   FAKE_AHEAD=1 FAKE_BEHIND=2 FAKE_COMMENTS=t-note,3@t-out,1 FAKE_MEMORIES=added,kv.memory.style@removed,kv.memory.old --
 
+check "a remote by another name is the one compared with, and an unknown ref is said" \
+"state: ok
+ahead: 0
+behind: 0
+in: + t-in: Came from elsewhere
+in: ~ t-old (status: open -> closed)
+note: what was sent is not listed: bd diff did not know backup/main before this sync" 0 FAKE_REMOTE=backup --
+
 check "status reports the counts and syncs nothing" \
 "state: ok
 ahead: 1
@@ -182,6 +192,13 @@ there: + t-ep.1: Child made elsewhere
 there: ~ t-old (status: open -> closed)
 note: t-ep.1 exist on both sides as different beads (children numbered under the same parent); a sync will halt on them" 0 \
   FAKE_AHEAD=2 FAKE_BEHIND=2 -- diff
+
+check "diff says so when the remote's branch is not known here" \
+"state: ok
+ahead: 2
+behind: 2
+note: cannot list the beads that differ: bd diff does not know backup/main here" 0 \
+  FAKE_AHEAD=2 FAKE_BEHIND=2 FAKE_REMOTE=backup -- diff
 
 check "diff on a level clone lists nothing" \
 "state: ok
